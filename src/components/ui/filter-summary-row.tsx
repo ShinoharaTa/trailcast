@@ -6,8 +6,9 @@ import { FilterIcon, SearchIcon } from "@/components/ui/icons";
 import { fitChipCount, type FilterCondition } from "@/lib/record-conditions";
 
 /**
- * 閉じた絞り込みの 1 行 (記録帳・タイムライン)。仕様は docs/record-mode.md §4.3。
- * 「絞り込む」→ 条件チップ → 件数 → 解除。入りきらない条件は途中で切らず「+N」にまとめる。
+ * 閉じた絞り込みの行 (記録帳・タイムライン)。仕様は docs/record-mode.md §4.3。
+ * 条件 0 は 1 段 (「絞り込む」→ 件数)。条件があるときは 2 段で、1 段目に「絞り込む（N）」・件数・解除、
+ * 2 段目に条件チップを全幅で並べる。入りきらない条件は途中で切らず「+N」にまとめる。
  * チップの本体と「+N」はシートを開き、× はその条件だけを外す
  */
 export function FilterSummaryRow({
@@ -89,84 +90,91 @@ export function FilterSummaryRow({
     />
   );
 
+  const chipRow = (
+    <div className="relative min-w-0 overflow-hidden">
+      <div
+        ref={listRef}
+        className="flex h-ctl-md min-w-0 items-center gap-ctl-gap overflow-hidden"
+      >
+        {shown.map((c) => renderChip(c))}
+        {hidden > 0 && (
+          <Chip
+            size="sm"
+            variant="dashed"
+            onClick={onOpen}
+            aria-label={`ほか ${hidden} 件の条件を見る`}
+          >
+            +{hidden}
+          </Chip>
+        )}
+      </div>
+      {/* 幅の計測用。最後の子は「+N」(桁の多い側で測る) */}
+      <div
+        ref={measureRef}
+        aria-hidden
+        inert
+        className="invisible absolute left-0 top-0 flex w-max items-center gap-ctl-gap"
+      >
+        {conditions.map((c) => renderChip(c, true))}
+        <Chip size="sm" variant="dashed" tabIndex={-1}>
+          +{conditions.length}
+        </Chip>
+      </div>
+    </div>
+  );
+
   return (
     <div
-      className={`flex items-center gap-ctl-gap border-b border-line py-2 ${className}`}
+      className={`flex flex-col gap-ctl-gap border-b border-line py-2 ${className}`}
     >
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-haspopup="dialog"
-        aria-label={active ? `絞り込む（${conditions.length} 件の条件）` : undefined}
-        className={`inline-flex h-ctl-md shrink-0 items-center gap-1.5 rounded-full border px-ctl-px text-ctl font-bold transition ${
-          active
-            ? "border-line-on bg-fill-on text-indigo-100"
-            : "border-line bg-fill text-white/70 hover:bg-white/10"
-        }`}
-      >
-        <FilterIcon aria-hidden className="size-icon-sm shrink-0" />
-        {/* 条件があるときはチップの幅を空けるため、文字を消してアイコンと件数だけにする */}
-        {active ? (
-          <span className="inline-flex h-icon-md min-w-icon-md items-center justify-center rounded-full bg-indigo-500 px-1 text-ctl-sm tabular-nums text-white">
-            {conditions.length}
-          </span>
-        ) : (
-          "絞り込む"
-        )}
-      </button>
-
-      <div className="relative min-w-0 flex-1 overflow-hidden">
-        <div
-          ref={listRef}
-          className="flex h-ctl-md min-w-0 items-center gap-ctl-gap overflow-hidden"
-        >
-          {shown.map((c) => renderChip(c))}
-          {hidden > 0 && (
-            <Chip
-              size="sm"
-              variant="dashed"
-              onClick={onOpen}
-              aria-label={`ほか ${hidden} 件の条件を見る`}
-            >
-              +{hidden}
-            </Chip>
-          )}
-        </div>
-        {/* 幅の計測用。最後の子は「+N」(桁の多い側で測る) */}
-        <div
-          ref={measureRef}
-          aria-hidden
-          inert
-          className="invisible absolute left-0 top-0 flex w-max items-center gap-ctl-gap"
-        >
-          {conditions.map((c) => renderChip(c, true))}
-          <Chip size="sm" variant="dashed" tabIndex={-1}>
-            +{conditions.length}
-          </Chip>
-        </div>
-      </div>
-
-      <span className="shrink-0 text-ctl-sm text-white/40">
-        {active ? (
-          <>
-            <span className="font-bold tabular-nums text-white">{matchedCount}</span>
-            <span className="tabular-nums">/{totalCount}</span>件
-          </>
-        ) : (
-          <>
-            <span className="font-bold tabular-nums text-white/70">{totalCount}</span> 件
-          </>
-        )}
-      </span>
-      {active && (
+      <div className="flex items-center gap-ctl-gap">
         <button
           type="button"
-          onClick={onClear}
-          className="-mr-2 inline-flex min-h-ctl-md shrink-0 items-center px-2 text-ctl-sm font-medium text-indigo-300 transition hover:text-indigo-200"
+          onClick={onOpen}
+          aria-haspopup="dialog"
+          aria-label={active ? `絞り込む（${conditions.length} 件の条件）` : undefined}
+          className={`inline-flex h-ctl-md shrink-0 items-center gap-1.5 rounded-full border px-ctl-px text-ctl font-bold transition ${
+            active
+              ? "border-line-on bg-fill-on text-indigo-100"
+              : "border-line bg-fill text-white/70 hover:bg-white/10"
+          }`}
         >
-          解除
+          <FilterIcon aria-hidden className="size-icon-sm shrink-0" />
+          {/* 条件があるときはアイコンと件数だけにする (条件チップは 2 段目) */}
+          {active ? (
+            <span className="inline-flex h-icon-md min-w-icon-md items-center justify-center rounded-full bg-indigo-500 px-1 text-ctl-sm tabular-nums text-white">
+              {conditions.length}
+            </span>
+          ) : (
+            "絞り込む"
+          )}
         </button>
-      )}
+
+        <span className="ml-auto shrink-0 text-ctl-sm text-white/40">
+          {active ? (
+            <>
+              <span className="font-bold tabular-nums text-white">{matchedCount}</span>
+              <span className="tabular-nums">/{totalCount}</span> 件
+            </>
+          ) : (
+            <>
+              <span className="font-bold tabular-nums text-white/70">{totalCount}</span> 件
+            </>
+          )}
+        </span>
+        {active && (
+          <button
+            type="button"
+            onClick={onClear}
+            className="-mr-2 inline-flex min-h-ctl-md shrink-0 items-center px-2 text-ctl-sm font-medium text-indigo-300 transition hover:text-indigo-200"
+          >
+            解除
+          </button>
+        )}
+      </div>
+
+      {/* 条件があるときだけ 2 段目に全幅で並べる */}
+      {active && chipRow}
     </div>
   );
 }
