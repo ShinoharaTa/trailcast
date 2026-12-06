@@ -74,7 +74,7 @@ describe("filterConditions", () => {
       "主催 未設定",
       "結果 成功",
       "結果 失敗",
-      "人数 3〜人",
+      "人数 3人〜",
       "#夜",
       "#gone",
       "未記録",
@@ -95,11 +95,12 @@ describe("filterConditions", () => {
     expect(kinds).toHaveLength(8);
   });
 
-  it("範囲は片側だけでも入力の文字列をそのまま出す", () => {
+  it("範囲は「5人〜」「〜5人」「3〜5人」。入力の文字列をそのまま出す", () => {
     const labels = (min: string, max: string) =>
       filterConditions(f({ ranges: { ppl: { min, max } } }), defs, tagNames).map(
         (c) => c.label,
       );
+    expect(labels("3", "")).toEqual(["人数 3人〜"]);
     expect(labels("", "5")).toEqual(["人数 〜5人"]);
     expect(labels("2", "04")).toEqual(["人数 2〜04人"]);
   });

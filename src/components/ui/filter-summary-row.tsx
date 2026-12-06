@@ -64,7 +64,19 @@ export function FilterSummaryRow({
   const renderChip = (c: FilterCondition, measuring = false) => (
     <RemovableChip
       key={c.key}
-      label={c.label}
+      label={
+        // 項目名は小さく薄くして値を優先する。長いときは値の末尾から省略される
+        c.fieldLabel !== undefined ? (
+          <>
+            <span className="text-ctl-sm font-normal text-indigo-200/60">
+              {c.fieldLabel}
+            </span>{" "}
+            {c.label.slice(c.fieldLabel.length + 1)}
+          </>
+        ) : (
+          c.label
+        )
+      }
       icon={
         c.kind === "query" ? (
           <SearchIcon aria-hidden className="size-icon-sm shrink-0 text-indigo-300" />
@@ -85,6 +97,7 @@ export function FilterSummaryRow({
         type="button"
         onClick={onOpen}
         aria-haspopup="dialog"
+        aria-label={active ? `絞り込む（${conditions.length} 件の条件）` : undefined}
         className={`inline-flex h-ctl-md shrink-0 items-center gap-1.5 rounded-full border px-ctl-px text-ctl font-bold transition ${
           active
             ? "border-line-on bg-fill-on text-indigo-100"
@@ -92,11 +105,13 @@ export function FilterSummaryRow({
         }`}
       >
         <FilterIcon aria-hidden className="size-icon-sm shrink-0" />
-        絞り込む
-        {active && (
+        {/* 条件があるときはチップの幅を空けるため、文字を消してアイコンと件数だけにする */}
+        {active ? (
           <span className="inline-flex h-icon-md min-w-icon-md items-center justify-center rounded-full bg-indigo-500 px-1 text-ctl-sm tabular-nums text-white">
             {conditions.length}
           </span>
+        ) : (
+          "絞り込む"
         )}
       </button>
 

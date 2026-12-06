@@ -30,6 +30,8 @@ export interface FilterCondition {
   key: string;
   kind: FilterConditionKind;
   label: string;
+  /** 項目・範囲のときの項目名 (label の先頭)。閉じた行で値と見た目を分けるのに使う */
+  fieldLabel?: string;
   fieldId?: string;
   optionId?: string;
   tagKey?: string;
@@ -38,6 +40,7 @@ export interface FilterCondition {
 /**
  * いまの条件を並べる。順は 検索語 → 項目 (定義順、選択肢は定義順、未設定は最後)
  * → 範囲 (定義順) → タグ (filter の順) → 未記録。
+ * 範囲は「人数 5人〜」「人数 〜5人」「人数 3〜5人」。
  * timeline なら検索語と未記録は出さない (タイムラインでは効かないため)。
  * 定義に無い項目は出さない。定義に無い選択肢 id は id を名前にする
  */
@@ -70,6 +73,7 @@ export function filterConditions(
         key: `option:${def.id}:${o.id}`,
         kind: "option",
         label: `${def.label} ${o.label}`,
+        fieldLabel: def.label,
         fieldId: def.id,
         optionId: o.id,
       });
@@ -82,7 +86,8 @@ export function filterConditions(
     out.push({
       key: `range:${def.id}`,
       kind: "range",
-      label: `${def.label} ${input.min}〜${input.max}${def.unit ?? ""}`,
+      label: `${def.label} ${rangeText(input.min, input.max, def.unit ?? "")}`,
+      fieldLabel: def.label,
       fieldId: def.id,
     });
   }
@@ -100,6 +105,12 @@ export function filterConditions(
     out.push({ key: "unrecorded", kind: "unrecorded", label: "未記録" });
   }
   return out;
+}
+
+/** 範囲の表記。「5人〜」「〜5人」「3〜5人」(入力の文字列をそのまま使う) */
+function rangeText(min: string, max: string, unit: string): string {
+  if (min && max) return `${min}〜${max}${unit}`;
+  return min ? `${min}${unit}〜` : `〜${max}${unit}`;
 }
 
 /** その条件だけを外した filter。入力は変更しない */
