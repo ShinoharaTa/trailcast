@@ -80,7 +80,7 @@ export function RecordTabs({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(t.view)}
-            className={`-mb-px border-b-2 px-1 pb-2 text-ctl font-semibold transition ${
+            className={`-mb-px min-h-ctl-md border-b-2 px-1 pb-2 text-ctl font-semibold transition ${
               active
                 ? "border-indigo-400 text-white"
                 : "border-transparent text-white/40 hover:text-white/70"
