@@ -1088,6 +1088,25 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
     dismissModal(resetModal);
   }, [dismissModal, resetModal]);
 
+  // 絞り込みシートを「N 件を表示」で閉じたら、閉じた行 (結果の先頭) を表示切り替えの直下まで送る。
+  // 背景・ESC・戻るで閉じたときは動かさない。スクロールはシートが外れて body のスクロールが戻ってから
+  const scrollToResultsRef = useRef(false);
+  const showFilterResults = useCallback(() => {
+    scrollToResultsRef.current = true;
+    closeModal();
+  }, [closeModal]);
+  useEffect(() => {
+    if (modal !== null || !scrollToResultsRef.current) return;
+    scrollToResultsRef.current = false;
+    const id = requestAnimationFrame(() => {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      document
+        .querySelector("[data-filter-summary]")
+        ?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [modal]);
+
   const onModalSubmitted = useCallback(() => {
     dismissModal(() => {
       resetModal();
@@ -1644,7 +1663,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
             }`}
           />
           <div
-            className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-3"
+            className="fixed bottom-fab-inset right-fab-inset z-40 flex flex-col items-end gap-3"
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           >
             {/* Speed dial items */}
@@ -1692,7 +1711,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
               onClick={() => setFabOpen((v) => !v)}
               aria-label={fabOpen ? "閉じる" : "追加メニューを開く"}
               aria-expanded={fabOpen}
-              className="flex size-14 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-xl shadow-indigo-900/40 ring-1 ring-white/15 transition hover:brightness-110 active:scale-95"
+              className="flex size-fab items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-xl shadow-indigo-900/40 ring-1 ring-white/15 transition hover:brightness-110 active:scale-95"
             >
               <PlusIcon
                 className={`size-6 transition-transform duration-200 ${
@@ -1804,6 +1823,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
       <FilterSheet
         open={modal === "filter"}
         onClose={closeModal}
+        onShowResults={showFilterResults}
         mode={view === "timeline" ? "timeline" : "log"}
         posts={posts}
         defs={defs}

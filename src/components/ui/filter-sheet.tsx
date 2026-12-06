@@ -37,6 +37,7 @@ import {
   hintClass,
   iconButtonClass,
   inputClass,
+  fieldLabelClass,
   primaryButtonClass,
   searchBoxClass,
   secondaryButtonClass,
@@ -45,6 +46,8 @@ import {
 export interface FilterSheetProps {
   open: boolean;
   onClose: () => void;
+  /** 「N 件を表示」で閉じたとき。渡さなければ onClose */
+  onShowResults?: () => void;
   /** timeline は検索語と「整理」を出さない */
   mode: "timeline" | "log";
   /** 絞り込み前の全投稿。チップの件数はこちらを基準に数える */
@@ -75,7 +78,8 @@ export interface FilterSheetProps {
  * - 履歴は親の modal が持つので、このシートは historyKind を渡さない
  */
 export function FilterSheet(props: FilterSheetProps) {
-  const { open, onClose, mode, filter, onFilterChange, matchedCount } = props;
+  const { open, onClose, onShowResults, mode, filter, onFilterChange, matchedCount } =
+    props;
   const timeline = mode === "timeline";
   const active = isRecordFilterActive(filter, { timeline });
   return (
@@ -96,7 +100,7 @@ export function FilterSheet(props: FilterSheetProps) {
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={onShowResults ?? onClose}
             className={`flex-1 ${primaryButtonClass}`}
           >
             {matchedCount} 件を表示
@@ -111,7 +115,6 @@ export function FilterSheet(props: FilterSheetProps) {
 }
 
 const groupClass = "border-t border-line-subtle py-4 first:border-t-0 first:pt-1";
-const headingClass = "text-ctl-sm font-bold text-white/80";
 
 function FilterSheetBody({
   mode,
@@ -220,7 +223,7 @@ function FilterSheetBody({
     return (
       <section key={g.field.id} aria-labelledby={headingId} className={groupClass}>
         <div className="mb-2 flex items-center gap-2">
-          <h3 id={headingId} className={`min-w-0 truncate ${headingClass}`}>
+          <h3 id={headingId} className={`min-w-0 truncate ${fieldLabelClass}`}>
             {g.field.label}
           </h3>
           {selectedCount > 0 && (
@@ -284,7 +287,7 @@ function FilterSheetBody({
     );
     return (
       <section key={field.id} aria-labelledby={headingId} className={groupClass}>
-        <h3 id={headingId} className={`mb-2 truncate ${headingClass}`}>
+        <h3 id={headingId} className={`mb-ctl-gap truncate ${fieldLabelClass}`}>
           {field.label}
         </h3>
         <div className="flex items-center gap-ctl-gap">
@@ -296,7 +299,7 @@ function FilterSheetBody({
           )}
           {r.active && (
             <span className="flex shrink-0 items-center">
-              <span className="text-ctl-sm tabular-nums text-white/30">{r.count}</span>
+              <span className="text-ctl-sm tabular-nums text-white/30">{r.count} 件</span>
               <button
                 type="button"
                 onClick={() => {
@@ -387,7 +390,7 @@ function FilterSheetBody({
         {rows.map(renderRangeRow)}
         {tagSections.length > 0 && (
           <section aria-labelledby={`${idPrefix}-tags`} className={groupClass}>
-            <h3 id={`${idPrefix}-tags`} className={`mb-2 ${headingClass}`}>
+            <h3 id={`${idPrefix}-tags`} className={`mb-ctl-gap ${fieldLabelClass}`}>
               タグ（すべてに一致）
             </h3>
             <div className="space-y-3">{tagSections.map(renderTagSection)}</div>
@@ -395,7 +398,7 @@ function FilterSheetBody({
         )}
         {showUnrecorded && (
           <section aria-labelledby={`${idPrefix}-tidy`} className={groupClass}>
-            <h3 id={`${idPrefix}-tidy`} className={`mb-2 ${headingClass}`}>
+            <h3 id={`${idPrefix}-tidy`} className={`mb-ctl-gap ${fieldLabelClass}`}>
               整理
             </h3>
             <Chip

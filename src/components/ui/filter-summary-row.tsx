@@ -124,8 +124,10 @@ export function FilterSummaryRow({
   );
 
   return (
+    // 「N 件を表示」で閉じたら、この行を表示切り替え (下端 top-24) の直下まで送る
     <div
-      className={`flex flex-col gap-ctl-gap border-b border-line py-2 ${className}`}
+      data-filter-summary
+      className={`flex scroll-mt-24 flex-col gap-ctl-gap border-b border-line py-2 ${className}`}
     >
       <div className="flex items-center gap-ctl-gap">
         <button
