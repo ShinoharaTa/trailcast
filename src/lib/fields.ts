@@ -42,6 +42,12 @@ export const MAX_NUMBER_VALUE_LENGTH = 32;
 /** text の値の最大長 (grapheme 単位。lexicon の maxGraphemes と一致させる) */
 export const MAX_TEXT_VALUE_LENGTH = 200;
 
+/**
+ * select の選択肢がこの数を超えたら、チップを並べずに選択シートで選ぶ
+ * (入力は archived を除いた数、絞り込みはチップの数で数える)
+ */
+export const OPTION_PICKER_THRESHOLD = 8;
+
 /** 絞り込み・集計で「値が無い」を表すキー。option id と衝突しない */
 export const FIELD_UNSET = "__unset__";
 

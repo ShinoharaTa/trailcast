@@ -9,6 +9,7 @@ import { buildCrosspostText, buildEmbedImages } from "@/lib/bsky-crosspost";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { TagInput } from "@/components/ui/tag-input";
 import { FieldInputs } from "@/components/ui/field-inputs";
+import { Modal } from "@/components/ui/modal";
 import {
   fieldLabelClass,
   hintClass,
@@ -26,6 +27,7 @@ import {
   divertOptionTags,
   stripSelectedOptionTags,
 } from "@/lib/fields";
+import type { OptionUsage } from "@/lib/option-picker";
 import { usePendingOptions } from "@/lib/use-pending-options";
 import { locationToRecord } from "@/lib/location";
 import {
@@ -96,7 +98,10 @@ export interface CheckpointPostScreenProps {
   canAddOptions?: boolean;
   /** 投稿前に選択肢を thread.fields に書き込んだあと、書き込み後のスレッドで呼ぶ */
   onThreadUpdated?: (thread: ThreadWithMeta) => void;
+  /** このスレッドでの選択肢の使用回数。選択シートの並びに使う */
+  optionUsage?: OptionUsage;
   onSubmitted: () => void;
+  onClose: () => void;
 }
 
 export function CheckpointPostScreen({
@@ -109,7 +114,9 @@ export function CheckpointPostScreen({
   fields,
   canAddOptions,
   onThreadUpdated,
+  optionUsage,
   onSubmitted,
+  onClose,
 }: CheckpointPostScreenProps) {
   const handle = useAuthStore((s) => s.handle);
   const [text, setText] = useState("");
@@ -403,11 +410,45 @@ export function CheckpointPostScreen({
     images.length > 0 ||
     (recordFields?.length ?? 0) > 0;
 
-  return (
+  const footer = (
     <>
-      <h2 className="mb-6 pr-10 text-lg font-bold text-white">
-        チェックポイントを追加
-      </h2>
+      {error && (
+        <p className="mb-2 line-clamp-2 rounded-ctl bg-red-500/10 px-ctl-px py-2.5 text-ctl-sm text-red-400">
+          {error}
+        </p>
+      )}
+      <button
+        onClick={handleSubmit}
+        disabled={submitting || processing || !hasContent || !fieldsValid}
+        className={`w-full ${primaryButtonClass}`}
+      >
+        {submitting ? (
+          <span className="flex items-center justify-center gap-2">
+            <span className="size-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+            {crosspostToBsky ? "投稿中（Blueskyにも投稿中）..." : "投稿中..."}
+          </span>
+        ) : crosspostToBsky ? (
+          "投稿する（Blueskyにも）"
+        ) : (
+          "投稿する"
+        )}
+      </button>
+    </>
+  );
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      maxWidth="2xl"
+      ariaLabel="チェックポイントを追加"
+      header={
+        <h2 className="pr-10 text-lg font-bold text-white">
+          チェックポイントを追加
+        </h2>
+      }
+      footer={footer}
+    >
       <div className="space-y-5">
         <div className="relative">
           <textarea
@@ -422,6 +463,52 @@ export function CheckpointPostScreen({
           </span>
         </div>
 
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label className={`block ${fieldLabelClass}`}>日時</label>
+            {timeMode === "manual" && (
+              <button
+                type="button"
+                onClick={handleResetTimeToNow}
+                className={`${smallButtonClass} bg-fill text-white/50 hover:bg-white/10`}
+              >
+                現在時刻
+              </button>
+            )}
+          </div>
+          <input
+            type="datetime-local"
+            value={toLocalInput(checkpointAt)}
+            onChange={(e) => handleChangeTime(e.target.value)}
+            className={`w-full ${inputClass}`}
+          />
+          {images.some((img) => img.timestamp !== null) && (
+            <div className="mt-2 flex flex-wrap gap-ctl-gap">
+              {images.map((img, i) =>
+                img.timestamp ? (
+                  <button
+                    key={img.previewUrl}
+                    type="button"
+                    onClick={() => handleApplyPhotoTime(img.timestamp!)}
+                    className={`${smallButtonClass} ${
+                      img.timestamp.getTime() === checkpointAt.getTime()
+                        ? "bg-indigo-500/20 text-indigo-200"
+                        : "bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20"
+                    }`}
+                  >
+                    写真{i + 1}の時刻: {formatShort(img.timestamp)}
+                  </button>
+                ) : null,
+              )}
+            </div>
+          )}
+          <p className={`mt-1 ${hintClass} text-white/30`}>
+            {timeMode === "auto"
+              ? "未設定の場合は投稿時の現在時刻が使われます"
+              : "手動で設定された時刻を使用中"}
+          </p>
+        </div>
+
         <FieldInputs
           defs={inputDefs}
           values={fieldValues}
@@ -429,6 +516,7 @@ export function CheckpointPostScreen({
           onValidityChange={setFieldsValid}
           disabled={submitting}
           onAddOption={handleAddOption}
+          usage={optionUsage}
         />
 
         {tagsOpen ? (
@@ -539,54 +627,6 @@ export function CheckpointPostScreen({
         </div>
 
         <div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <label className={`block ${fieldLabelClass}`}>
-              チェックポイント時刻
-            </label>
-            {timeMode === "manual" && (
-              <button
-                type="button"
-                onClick={handleResetTimeToNow}
-                className={`${smallButtonClass} bg-fill text-white/50 hover:bg-white/10`}
-              >
-                現在時刻
-              </button>
-            )}
-          </div>
-          <input
-            type="datetime-local"
-            value={toLocalInput(checkpointAt)}
-            onChange={(e) => handleChangeTime(e.target.value)}
-            className={`w-full ${inputClass}`}
-          />
-          {images.some((img) => img.timestamp !== null) && (
-            <div className="mt-2 flex flex-wrap gap-ctl-gap">
-              {images.map((img, i) =>
-                img.timestamp ? (
-                  <button
-                    key={img.previewUrl}
-                    type="button"
-                    onClick={() => handleApplyPhotoTime(img.timestamp!)}
-                    className={`${smallButtonClass} ${
-                      img.timestamp.getTime() === checkpointAt.getTime()
-                        ? "bg-indigo-500/20 text-indigo-200"
-                        : "bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20"
-                    }`}
-                  >
-                    写真{i + 1}の時刻: {formatShort(img.timestamp)}
-                  </button>
-                ) : null,
-              )}
-            </div>
-          )}
-          <p className={`mt-1 ${hintClass} text-white/30`}>
-            {timeMode === "auto"
-              ? "未設定の場合は投稿時の現在時刻が使われます"
-              : "手動で設定された時刻を使用中"}
-          </p>
-        </div>
-
-        <div>
           <label className={`mb-1.5 block ${fieldLabelClass}`}>
             位置情報
           </label>
@@ -679,29 +719,7 @@ export function CheckpointPostScreen({
           </span>
         </label>
 
-        {error && (
-          <div className="rounded-ctl bg-red-500/10 px-ctl-px py-2.5 text-ctl-sm text-red-400">
-            {error}
-          </div>
-        )}
-
-        <button
-          onClick={handleSubmit}
-          disabled={submitting || processing || !hasContent || !fieldsValid}
-          className={`w-full ${primaryButtonClass}`}
-        >
-          {submitting ? (
-            <span className="flex items-center justify-center gap-2">
-              <span className="size-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-              {crosspostToBsky ? "投稿中（Blueskyにも投稿中）..." : "投稿中..."}
-            </span>
-          ) : crosspostToBsky ? (
-            "投稿する（Blueskyにも）"
-          ) : (
-            "投稿する"
-          )}
-        </button>
       </div>
-    </>
+    </Modal>
   );
 }

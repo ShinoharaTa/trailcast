@@ -54,6 +54,7 @@ import {
   type FieldSelection,
 } from "@/lib/fields";
 import { parseLocation } from "@/lib/location";
+import { countOptionUsage } from "@/lib/option-picker";
 import {
   AVAILABLE_THREAD_VIEWS,
   EMPTY_RECORD_FILTER,
@@ -111,9 +112,6 @@ function modalMaxWidth(kind: ModalKind): "md" | "lg" | "2xl" | "3xl" {
   switch (kind) {
     case "fields-migrate":
       return "md";
-    case "checkpoint-post":
-    case "checkpoint-edit":
-      return "2xl";
     default:
       return "lg";
   }
@@ -541,6 +539,8 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
   }, [posts, thread]);
 
   const defs = thread?.fields ?? NO_FIELDS;
+  // 投稿・編集の選択シートの並び (よく使う順) に使う
+  const optionUsage = useMemo(() => countOptionUsage(posts, defs), [posts, defs]);
 
   // 絞り込み。select 項目 (項目内 OR / 項目間 AND) と自由タグ (AND) を AND で重ねる。
   // タグは比較用の tagKey で保持する。検索語・未記録は記録帳だけで効く (タイムラインは見ない)
@@ -1643,7 +1643,9 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
       {modal &&
         modal !== "bsky-import" &&
         modal !== "thread-edit" &&
-        modal !== "thread-edit-fields" && (
+        modal !== "thread-edit-fields" &&
+        modal !== "checkpoint-post" &&
+        modal !== "checkpoint-edit" && (
         <Modal
           open
           onClose={
@@ -1654,37 +1656,6 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
           maxWidth={modalMaxWidth(modal)}
         >
           {modal === "share" && <ShareScreen threadUri={thread.uri} />}
-          {modal === "checkpoint-post" && (
-            <CheckpointPostScreen
-              threadUri={thread.uri}
-              threadTitle={thread.title}
-              threadTags={freeTagCounts}
-              excludeTagKeys={classificationKeys}
-              tagGroups={thread.tagGroups}
-              defaultTags={thread.defaultTags}
-              fields={thread.fields}
-              // 終了したスレッドでは選択肢を足さない
-              canAddOptions={isOwner && !thread.endedAt}
-              // 投稿前に選択肢を書き込んだら、投稿に失敗しても定義は反映しておく
-              onThreadUpdated={setThread}
-              onSubmitted={onModalSubmitted}
-            />
-          )}
-          {modal === "checkpoint-edit" && editingPost && (
-            <CheckpointEditScreen
-              post={editingPost}
-              threadTags={freeTagCounts}
-              excludeTagKeys={classificationKeys}
-              tagGroups={thread.tagGroups}
-              fields={thread.fields}
-              // 終了したスレッドでは選択肢を足さない
-              canAddOptions={isOwner && !thread.endedAt}
-              // 保存前に選択肢を書き込んだら、保存に失敗しても定義は反映しておく
-              onThreadUpdated={setThread}
-              onSubmitted={onModalSubmitted}
-              onCancel={closeModal}
-            />
-          )}
           {modal === "fields-migrate" && (
             <FieldMigratePanel
               plans={migratePlans}
@@ -1696,6 +1667,42 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
             />
           )}
         </Modal>
+      )}
+
+      {/* 投稿・編集は送信ボタンを footer に固定するため、Modal を画面側で持つ */}
+      {modal === "checkpoint-post" && (
+        <CheckpointPostScreen
+          threadUri={thread.uri}
+          threadTitle={thread.title}
+          threadTags={freeTagCounts}
+          excludeTagKeys={classificationKeys}
+          tagGroups={thread.tagGroups}
+          defaultTags={thread.defaultTags}
+          fields={thread.fields}
+          // 終了したスレッドでは選択肢を足さない
+          canAddOptions={isOwner && !thread.endedAt}
+          // 投稿前に選択肢を書き込んだら、投稿に失敗しても定義は反映しておく
+          onThreadUpdated={setThread}
+          optionUsage={optionUsage}
+          onSubmitted={onModalSubmitted}
+          onClose={closeModal}
+        />
+      )}
+      {modal === "checkpoint-edit" && editingPost && (
+        <CheckpointEditScreen
+          post={editingPost}
+          threadTags={freeTagCounts}
+          excludeTagKeys={classificationKeys}
+          tagGroups={thread.tagGroups}
+          fields={thread.fields}
+          // 終了したスレッドでは選択肢を足さない
+          canAddOptions={isOwner && !thread.endedAt}
+          // 保存前に選択肢を書き込んだら、保存に失敗しても定義は反映しておく
+          onThreadUpdated={setThread}
+          optionUsage={optionUsage}
+          onSubmitted={onModalSubmitted}
+          onCancel={closeModal}
+        />
       )}
 
       {/* スレッド編集も保存ボタンを footer に固定するため、Modal を自前で持つ */}

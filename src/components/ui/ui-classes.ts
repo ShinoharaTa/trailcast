@@ -7,7 +7,7 @@ export const inputBaseClass =
 /** 1 行の入力欄 (text / number / duration / datetime)。高さ 48px */
 export const inputClass = `h-ctl-lg ${inputBaseClass}`;
 
-/** 検索欄の外枠 (label)。中に SearchIcon と枠なしの input を置く */
+/** 検索欄の外枠 (label)。中に SearchIcon と枠なしの input を置く。単位つきの数値欄も同じ枠 */
 export const searchBoxClass =
   "flex h-ctl-lg items-center gap-2 rounded-ctl border border-line bg-fill px-ctl-px focus-within:border-line-focus focus-within:ring-2 focus-within:ring-line-focus/20";
 
