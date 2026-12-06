@@ -500,9 +500,9 @@ export function CheckpointPostScreen({
                   onClick={() => handleRemoveImage(i)}
                   aria-label={`写真${i + 1}を削除`}
                   // モバイル / タブレット (md 未満) では常時表示。md 以上ではホバー時に表示。
-                  className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/70 text-white shadow-sm ring-1 ring-white/15 transition md:size-5 md:opacity-0 md:group-hover:opacity-100"
+                  className="tap-target absolute right-1 top-1 flex size-ctl-sm items-center justify-center rounded-full bg-black/70 text-white shadow-sm ring-1 ring-white/15 transition md:opacity-0 md:group-hover:opacity-100"
                 >
-                  <CloseIcon className="size-3" />
+                  <CloseIcon className="size-icon-sm" />
                 </button>
               </div>
             ))}
