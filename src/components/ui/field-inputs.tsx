@@ -357,7 +357,7 @@ export function FieldInputs({
       const tooLong = normalized.length > MAX_NUMBER_VALUE_LENGTH;
       return (
         <div key={def.id} className="min-w-0">
-          <label className={`mb-1.5 block truncate ${fieldLabelClass}`}>
+          <label className={`mb-ctl-gap block truncate ${fieldLabelClass}`}>
             {def.label}
           </label>
           <label className={`${searchBoxClass} has-disabled:opacity-50`}>
@@ -410,7 +410,7 @@ export function FieldInputs({
     const invalid = parseDurationInput(raw) === "invalid";
     return (
       <div key={def.id} className="min-w-0">
-        <label className={`mb-1.5 block truncate ${fieldLabelClass}`}>
+        <label className={`mb-ctl-gap block truncate ${fieldLabelClass}`}>
           {def.label}
         </label>
         <input
@@ -436,7 +436,7 @@ export function FieldInputs({
     const current = valueOf(def.id);
     return (
       <div key={def.id}>
-        <label className={`mb-1.5 block ${fieldLabelClass}`}>{def.label}</label>
+        <label className={`mb-ctl-gap block ${fieldLabelClass}`}>{def.label}</label>
         {def.type === "select" && renderSelectChips(def)}
         {def.type === "text" && (
           <input

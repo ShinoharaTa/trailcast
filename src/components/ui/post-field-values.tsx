@@ -64,18 +64,19 @@ export function PostFieldValues({
               }
               const active = selected.includes(id);
               return (
+                // 当たり判定はチップの高さ＋行間 (gap-1.5) まで。上下の行の値と重ならない
                 <button
                   key={id}
                   type="button"
                   onClick={() => onToggleOption(field.id, id)}
                   aria-pressed={active}
-                  className={`min-w-0 truncate rounded-full px-1.5 transition ${
+                  className={`tap-target flex min-w-0 items-center self-stretch rounded-full px-1.5 transition [--tap-target-h:calc(100%+--spacing(1.5))] ${
                     active
                       ? "bg-indigo-500/30 text-indigo-100"
                       : "text-white/75 hover:bg-white/10 hover:text-white"
                   }`}
                 >
-                  {opt.label}
+                  <span className="truncate">{opt.label}</span>
                 </button>
               );
             })}

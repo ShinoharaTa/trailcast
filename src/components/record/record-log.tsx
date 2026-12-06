@@ -253,12 +253,13 @@ export function RecordLog({
                 </button>
                 <div className="min-w-0">
                   <div className="flex items-start gap-1">
+                    {/* 当たり判定はタイトル＋下の値との間隔 (mt-2) まで。下の値・タグと重ならない */}
                     <button
                       type="button"
                       onClick={() => onOpenPost(post.uri)}
-                      className="block min-w-0 flex-1 truncate text-left text-ctl font-semibold text-white/90 transition hover:text-white"
+                      className="tap-target block min-w-0 flex-1 text-left text-ctl font-semibold text-white/90 transition [--tap-target-h:calc(100%+--spacing(2))] hover:text-white"
                     >
-                      {title}
+                      <span className="block truncate">{title}</span>
                     </button>
                     {onEditPost && canManagePost?.(post) && (
                       // タップ領域 40px。負の margin で行の高さ (タイトル 1 行の 20px) は変えない

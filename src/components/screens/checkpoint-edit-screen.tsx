@@ -219,8 +219,22 @@ export function CheckpointEditScreen({
       footer={footer}
     >
       <div className="space-y-5">
+        <div className="relative">
+          <textarea
+            rows={3}
+            placeholder="何があった？"
+            aria-label="本文"
+            value={text}
+            onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))}
+            className={`w-full resize-none py-3 ${inputBaseClass}`}
+          />
+          <span className="absolute bottom-3 right-3 text-ctl-sm text-white/20">
+            {text.length}/{MAX_TEXT}
+          </span>
+        </div>
+
         <div>
-          <label className={`mb-1.5 block ${fieldLabelClass}`}>日時</label>
+          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>日時</label>
           <input
             type="datetime-local"
             value={toLocalInput(checkpointAt)}
@@ -230,19 +244,6 @@ export function CheckpointEditScreen({
             }}
             className={`w-full ${inputClass}`}
           />
-        </div>
-
-        <div className="relative">
-          <label className={`mb-1.5 block ${fieldLabelClass}`}>テキスト</label>
-          <textarea
-            rows={3}
-            value={text}
-            onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))}
-            className={`w-full resize-none py-3 ${inputBaseClass}`}
-          />
-          <span className="absolute bottom-3 right-3 text-ctl-sm text-white/20">
-            {text.length}/{MAX_TEXT}
-          </span>
         </div>
 
         <FieldInputs
@@ -268,7 +269,7 @@ export function CheckpointEditScreen({
 
         {images.length > 0 && (
           <div>
-            <label className={`mb-2 block ${fieldLabelClass}`}>写真</label>
+            <label className={`mb-ctl-gap block ${fieldLabelClass}`}>写真</label>
             <div className="grid grid-cols-3 gap-2">
               {images.map((img, i) => (
                 <div key={i} className="overflow-hidden rounded-ctl">

@@ -89,6 +89,7 @@ import { planFieldMigrations } from "@/lib/fields-migrate";
 import { HomeLink } from "@/components/ui/home-link";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/modal";
+import { iconButtonClass } from "@/components/ui/ui-classes";
 import { Lightbox } from "@/components/ui/lightbox";
 import { useBlobUrl, usePdsUrl } from "@/components/ui/blob-image";
 import {
@@ -1561,17 +1562,17 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
                       type="button"
                       onClick={() => openCheckpointEdit(cp)}
                       aria-label="編集"
-                      className="inline-flex min-h-ctl-md min-w-ctl-md items-center justify-center rounded-md px-2 py-1 text-white/40 transition hover:bg-white/5 hover:text-white/80 md:text-white/20 md:hover:text-white/60"
+                      className={`${iconButtonClass} text-white/40 hover:bg-white/5 hover:text-white/80 md:text-white/20 md:hover:text-white/60`}
                     >
-                      <EditIcon className="size-3.5" />
+                      <EditIcon className="size-icon-sm" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmTarget({ type: "post", post: cp })}
                       aria-label="削除"
-                      className="inline-flex min-h-ctl-md min-w-ctl-md items-center justify-center rounded-md px-2 py-1 text-white/40 transition hover:bg-red-500/10 hover:text-red-400 md:text-white/20"
+                      className={`${iconButtonClass} text-white/40 hover:bg-red-500/10 hover:text-red-400 md:text-white/20`}
                     >
-                      <TrashIcon className="size-3.5" />
+                      <TrashIcon className="size-icon-sm" />
                     </button>
                   </div>
                 )}

@@ -12,6 +12,7 @@ import {
   hintClass,
   iconButtonClass,
   primaryButtonClass,
+  subLabelClass,
   searchBoxClass,
 } from "@/components/ui/ui-classes";
 import { MAX_FIELD_OPTIONS } from "@/lib/fields";
@@ -114,7 +115,14 @@ function OptionPickerBody({
     else onClose();
   };
 
-  const addText = `「${addLabel ?? ""}」を${fieldLabel}に追加`;
+  // 長い名前は名前の部分だけ省略し、「」を{項目名}に追加」は必ず見せる
+  const addText = (
+    <>
+      <span className="shrink-0">「</span>
+      <span className="min-w-0 truncate">{addLabel ?? ""}</span>
+      <span className="shrink-0">」を{fieldLabel}に追加</span>
+    </>
+  );
   const limitNote = (
     <p className={`${hintClass} py-3 text-white/40`}>
       選択肢が上限（{MAX_FIELD_OPTIONS} 件）です
@@ -167,13 +175,13 @@ function OptionPickerBody({
                 className={`mt-4 w-full ${primaryButtonClass}`}
               >
                 <PlusIcon aria-hidden className="size-icon-sm shrink-0" />
-                <span className="min-w-0 truncate">{addText}</span>
+                <span className="flex min-w-0">{addText}</span>
               </button>
             ))}
         </div>
       ) : (
         <>
-          <p className="pb-1 pt-3 text-ctl-sm font-medium text-white/40">
+          <p className={`pb-1 pt-3 ${subLabelClass}`}>
             {searching ? `${hits.length} 件` : sectionLabel}
           </p>
           <ul>
@@ -187,7 +195,7 @@ function OptionPickerBody({
                     onClick={() => pick(item.id)}
                     disabled={item.disabled}
                     aria-pressed={on}
-                    className="flex min-h-ctl-lg w-full items-center gap-3 px-ctl-px text-left transition hover:bg-fill disabled:cursor-not-allowed disabled:opacity-40"
+                    className="flex min-h-ctl-lg w-full items-center gap-3 text-left transition hover:bg-fill disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <span
                       aria-hidden
@@ -248,7 +256,7 @@ function OptionPickerBody({
               <button
                 type="button"
                 onClick={add}
-                className="flex min-h-ctl-lg w-full items-center gap-3 px-ctl-px text-left transition hover:bg-fill"
+                className="flex min-h-ctl-lg w-full items-center gap-3 text-left transition hover:bg-fill"
               >
                 <span
                   aria-hidden
@@ -256,7 +264,7 @@ function OptionPickerBody({
                 >
                   <PlusIcon className="size-icon-sm" />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-ctl font-bold text-indigo-300">
+                <span className="flex min-w-0 flex-1 text-ctl font-bold text-indigo-300">
                   {addText}
                 </span>
               </button>

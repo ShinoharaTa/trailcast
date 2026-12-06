@@ -242,7 +242,7 @@ export function TagInput({
 
   return (
     <div ref={containerRef} onBlur={handleBlur}>
-      <div className="mb-1.5 flex items-center justify-between">
+      <div className="mb-ctl-gap flex items-center justify-between">
         <label className={`block ${fieldLabelClass}`}>
           {label}
         </label>

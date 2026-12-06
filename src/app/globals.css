@@ -74,7 +74,8 @@
   --icon-stroke: 2;
 }
 
-/* ctl-sm（32px）の押せる部品に付け、当たり判定を縦 40px 以上にする */
+/* ctl-sm（32px）の押せる部品に付け、当たり判定を縦 40px 以上にする。
+   行が詰まっていて 40px だと上下の部品と重なるときは、部品に --tap-target-h で高さを渡す */
 @utility tap-target {
   position: relative;
   &::after {
@@ -83,7 +84,7 @@
     left: 0;
     right: 0;
     top: 50%;
-    height: max(100%, var(--spacing-ctl-md));
+    height: max(100%, var(--tap-target-h, var(--spacing-ctl-md)));
     transform: translateY(-50%);
   }
 }
