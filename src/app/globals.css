@@ -61,6 +61,14 @@
   --color-fill-on: rgb(99 102 241 / 0.22);
   /* モーダルとシートの面 */
   --color-panel: var(--color-surface-800);
+
+  /* 下から出るシート（bottom-sheet.tsx）。開くときだけ動かす */
+  --animate-sheet-in: sheet-in 240ms cubic-bezier(0.32, 0.72, 0, 1);
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
 }
 
 @theme static {

@@ -17,6 +17,7 @@ import { updatePost } from "@/lib/pds/posts";
 import { BlobImage } from "@/components/ui/blob-image";
 import { TagInput } from "@/components/ui/tag-input";
 import { FieldInputs } from "@/components/ui/field-inputs";
+import { Modal } from "@/components/ui/modal";
 import {
   fieldLabelClass,
   iconButtonClass,
@@ -36,6 +37,7 @@ import {
 import { locationToSave, parseLocation } from "@/lib/location";
 import { recordTagUsage } from "@/lib/pds/tags";
 import { tagKey, type TagCount } from "@/lib/tags";
+import type { OptionUsage } from "@/lib/option-picker";
 import { usePendingOptions } from "@/lib/use-pending-options";
 
 const MAX_TEXT = 200;
@@ -66,7 +68,10 @@ export interface CheckpointEditScreenProps {
   canAddOptions?: boolean;
   /** 保存前に選択肢を thread.fields に書き込んだあと、書き込み後のスレッドで呼ぶ */
   onThreadUpdated?: (thread: ThreadWithMeta) => void;
+  /** このスレッドでの選択肢の使用回数。選択シートの並びに使う */
+  optionUsage?: OptionUsage;
   onSubmitted: () => void;
+  /** キャンセル・背景・ESC・× で閉じる */
   onCancel: () => void;
 }
 
@@ -78,6 +83,7 @@ export function CheckpointEditScreen({
   fields,
   canAddOptions,
   onThreadUpdated,
+  optionUsage,
   onSubmitted,
   onCancel,
 }: CheckpointEditScreenProps) {
@@ -171,29 +177,53 @@ export function CheckpointEditScreen({
   const postDid = parseAtUri(post.uri).repo;
   const images = post.images ?? [];
 
-  return (
+  // 並びはスレッド編集の footer と同じ (左キャンセル・右保存)
+  const footer = (
     <>
-      <h2 className="mb-6 pr-10 text-lg font-bold text-white">チェックポイントを編集</h2>
-      <div className="space-y-5">
-        <div>
-          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>
-            チェックポイント時刻
-          </label>
-          <input
-            type="datetime-local"
-            value={toLocalInput(checkpointAt)}
-            onChange={(e) => {
-              const d = new Date(e.target.value);
-              if (!isNaN(d.getTime())) setCheckpointAt(d.toISOString());
-            }}
-            className={inputClass}
-          />
-        </div>
+      {error && (
+        <p className="mb-2 line-clamp-2 rounded-ctl bg-red-500/10 px-ctl-px py-2.5 text-ctl-sm text-red-400">
+          {error}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className={`flex-1 ${secondaryButtonClass}`}
+        >
+          キャンセル
+        </button>
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={saving || !fieldsValid}
+          className={`flex-1 ${primaryButtonClass}`}
+        >
+          {saving ? "保存中..." : "保存"}
+        </button>
+      </div>
+    </>
+  );
 
+  return (
+    <Modal
+      open
+      onClose={onCancel}
+      maxWidth="2xl"
+      ariaLabel="チェックポイントを編集"
+      header={
+        <h2 className="pr-10 text-lg font-bold text-white">
+          チェックポイントを編集
+        </h2>
+      }
+      footer={footer}
+    >
+      <div className="space-y-5">
         <div className="relative">
-          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>テキスト</label>
           <textarea
             rows={3}
+            placeholder="何があった？"
+            aria-label="本文"
             value={text}
             onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))}
             className={`w-full resize-none py-3 ${inputBaseClass}`}
@@ -203,6 +233,19 @@ export function CheckpointEditScreen({
           </span>
         </div>
 
+        <div>
+          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>日時</label>
+          <input
+            type="datetime-local"
+            value={toLocalInput(checkpointAt)}
+            onChange={(e) => {
+              const d = new Date(e.target.value);
+              if (!isNaN(d.getTime())) setCheckpointAt(d.toISOString());
+            }}
+            className={`w-full ${inputClass}`}
+          />
+        </div>
+
         <FieldInputs
           defs={inputDefs}
           values={fieldValues}
@@ -210,6 +253,7 @@ export function CheckpointEditScreen({
           onValidityChange={setFieldsValid}
           disabled={saving}
           onAddOption={handleAddOption}
+          usage={optionUsage}
         />
 
         <TagInput
@@ -262,28 +306,7 @@ export function CheckpointEditScreen({
           </div>
         )}
 
-        {error && (
-          <div className="rounded-ctl bg-red-500/10 px-ctl-px py-2.5 text-ctl-sm text-red-400">
-            {error}
-          </div>
-        )}
-
-        <div className="flex gap-3">
-          <button
-            onClick={handleSave}
-            disabled={saving || !fieldsValid}
-            className={`flex-1 ${primaryButtonClass}`}
-          >
-            {saving ? "保存中..." : "保存"}
-          </button>
-          <button
-            onClick={onCancel}
-            className={secondaryButtonClass}
-          >
-            キャンセル
-          </button>
-        </div>
       </div>
-    </>
+    </Modal>
   );
 }
