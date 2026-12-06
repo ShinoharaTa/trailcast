@@ -39,5 +39,6 @@
 ## 罠
 - worktree では `source ~/.nvm/nvm.sh` が止められることがある → `PATH=$HOME/.nvm/versions/node/v24.20.0/bin:$PATH`
 - worktree に node_modules を symlink すると `.gitignore` の `node_modules/` に当たらず未追跡に出る。commit に巻き込まない
+- dev で新しく足したトークンの class が CSS に出ないときは、worktree の `.next/dev` と `.next/cache` を消して起動し直す
 - タイムラインの日付グループはブラウザのローカル時刻。テストは JST 固定
 - `ThreadRecord.sortOrder` などは既定値なら書かない慣習
