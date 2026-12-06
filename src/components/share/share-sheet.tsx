@@ -252,7 +252,7 @@ export function ShareSheet({ heading, url, title, preview }: ShareSheetProps) {
 
         {/* 共有 URL */}
         <div>
-          <label className={`mb-1.5 block ${fieldLabelClass}`}>
+          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>
             共有リンク
           </label>
           <div className="flex items-center gap-2 rounded-ctl border border-line bg-fill p-1">
@@ -271,7 +271,7 @@ export function ShareSheet({ heading, url, title, preview }: ShareSheetProps) {
         {/* プレビュー */}
         {preview && (
           <div>
-            <label className={`mb-1.5 block ${fieldLabelClass}`}>
+            <label className={`mb-ctl-gap block ${fieldLabelClass}`}>
               プレビュー
             </label>
             {preview}

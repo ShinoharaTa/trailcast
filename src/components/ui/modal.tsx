@@ -129,7 +129,7 @@ export function Modal({
       className={`fixed inset-x-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm md:p-6 ${viewport ? "" : "top-0 h-[100dvh]"}`}
     >
       <div
-        className={`relative flex w-full ${MAX_W[maxWidth]} flex-col rounded-panel bg-surface-800 shadow-2xl ${
+        className={`relative flex w-full ${MAX_W[maxWidth]} flex-col rounded-panel bg-panel shadow-2xl ${
           viewport
             ? // スマホ幅 (md 未満) は全幅。md 以上は overlay の padding (md:p-6) 分を差し引く
               "max-h-(--modal-vh) md:max-h-[calc(var(--modal-vh)-3rem)]"
@@ -161,7 +161,7 @@ export function Modal({
             </div>
             {footer && (
               <div
-                className={`shrink-0 rounded-b-panel border-t border-line-subtle bg-surface-800 px-gutter pt-4 sm:px-8 ${safeBottom}`}
+                className={`shrink-0 rounded-b-panel border-t border-line-subtle bg-panel px-gutter pt-4 sm:px-8 ${safeBottom}`}
               >
                 {footer}
               </div>
