@@ -9,7 +9,7 @@ import {
   type SparklineLayout,
 } from "@/lib/review";
 
-// ふりかえりのグラフ。手書きの SVG (docs/record-mode.md §7)。座標は src/lib/review.ts の
+// 記録の分析のグラフ。手書きの SVG (docs/record-mode.md §7)。座標は src/lib/review.ts の
 // レイアウト関数で計算し、ここでは描くだけにする。
 
 /** 月別の棒グラフ。横スクロールの容器に入れ、初期位置は右端 (最新月) */

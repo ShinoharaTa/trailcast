@@ -5,7 +5,7 @@ import { resolveFieldValues, type FieldSelection } from "@/lib/fields";
 import { formatResolvedValue } from "@/lib/fields-format";
 import { tagKey } from "@/lib/tags";
 
-// タイムラインの投稿カードと記録帳の行で共通に使う、記録項目の値とタグの表示。
+// タイムラインの投稿カードと一覧の行で共通に使う、記録項目の値とタグの表示。
 
 /**
  * チェックポイント本文の下、タグの前に出す記録項目の値 (「項目名 値」)。
@@ -22,7 +22,7 @@ export function PostFieldValues({
   defs: FieldDef[];
   selection: FieldSelection;
   onToggleOption: (fieldId: string, optionId: string) => void;
-  /** 外側の余白。記録帳の行では詰める */
+  /** 外側の余白。一覧の行では詰める */
   className?: string;
 }) {
   const items = resolveFieldValues(post, defs)
@@ -97,7 +97,7 @@ export function PostTags({
   tags: string[];
   selectedKeys: string[];
   onToggle: (key: string) => void;
-  /** 外側の余白。記録帳の行では詰める */
+  /** 外側の余白。一覧の行では詰める */
   className?: string;
 }) {
   if (tags.length === 0) return null;

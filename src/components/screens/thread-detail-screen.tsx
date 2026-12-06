@@ -56,7 +56,7 @@ import {
   type FieldSelection,
 } from "@/lib/fields";
 import { parseLocation } from "@/lib/location";
-import { availablePeriods } from "@/lib/period";
+import { availablePeriods, filterByPeriod } from "@/lib/period";
 import { countOptionUsage } from "@/lib/option-picker";
 import {
   AVAILABLE_THREAD_VIEWS,
@@ -82,9 +82,8 @@ import { FilterEmptyState } from "@/components/ui/filter-empty-state";
 import { FilterSheet } from "@/components/ui/filter-sheet";
 import { FilterSummaryRow } from "@/components/ui/filter-summary-row";
 import { PostFieldValues, PostTags } from "@/components/ui/post-field-values";
-import { RecordTabs, ViewSwitch } from "@/components/record/view-switch";
-import { RecordLog } from "@/components/record/record-log";
-import { RecordReview } from "@/components/record/record-review";
+import { ViewSwitch } from "@/components/record/view-switch";
+import { RecordPanel } from "@/components/record/record-panel";
 import { FieldMigratePanel } from "@/components/record/field-migrate-panel";
 import { planFieldMigrations } from "@/lib/fields-migrate";
 import { HomeLink } from "@/components/ui/home-link";
@@ -122,6 +121,18 @@ type ModalKind =
 
 /** thread.fields が無いときの defs。毎 render で新しい配列を作らず参照を固定する */
 const NO_FIELDS: FieldDef[] = [];
+
+/**
+ * el が固定ヘッダーより上へ流れているときだけ、el を固定ヘッダーの直下 (el の scroll-margin-top)
+ * まで戻す。el より上にいるときは動かさない。アニメーションはしない
+ */
+function scrollAboveToTop(el: Element | null) {
+  if (!el) return;
+  const margin = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+  if (el.getBoundingClientRect().top < margin - 0.5) {
+    el.scrollIntoView({ block: "start" });
+  }
+}
 
 function modalMaxWidth(kind: ModalKind): "md" | "lg" | "2xl" | "3xl" {
   switch (kind) {
@@ -558,21 +569,21 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
   const optionUsage = useMemo(() => countOptionUsage(posts, defs), [posts, defs]);
 
   // 絞り込み。select 項目 (項目内 OR / 項目間 AND) と自由タグ (AND) を AND で重ねる。
-  // タグは比較用の tagKey で保持する。期間・検索語・未記録は記録帳・ふりかえりだけで効く
+  // タグは比較用の tagKey で保持する。期間・検索語・未記録は記録 (分析・一覧) だけで効く
   // (タイムラインは見ない)
   const [filter, setFilter] = useState<RecordFilter>(EMPTY_RECORD_FILTER);
   // 期間の基準時刻。開いている間に「直近」の範囲がずれないよう、マウント時に固定する
   const [now] = useState(() => new Date());
 
-  // 表示 (タイムライン / 記録帳 / ふりかえり)。初期値はスレッドの defaultView。
+  // 表示 (タイムライン / 記録の一覧 / 記録の分析)。初期値はスレッドの defaultView。
   // refresh() で thread が入れ替わっても上書きしないよう、初期化したスレッドの uri を持つ。
-  // 描画前に決めて、既定が記録帳のスレッドでタイムラインが一瞬見えないようにする。
+  // 描画前に決めて、既定が記録のスレッドでタイムラインが一瞬見えないようにする。
   // スレッドが変わったら絞り込みも初期化する (前のスレッドの検索語・未記録を持ち越さない)
-  // 記録帳の並び順も絞り込みと同じくここで持ち、タイムラインとの行き来で失わない (#122)
+  // 一覧の並び順も絞り込みと同じくここで持ち、タイムラインとの行き来で失わない (#122)
   const [view, setView] = useState<ThreadView>("timeline");
   const [logSortOrder, setLogSortOrder] = useState<ThreadSortOrder>("desc");
   const viewInitUriRef = useRef<string | null>(null);
-  // 前回見たスレッドの既定の並び順。既定が変わったときだけ記録帳の並び順を合わせる
+  // 前回見たスレッドの既定の並び順。既定が変わったときだけ一覧の並び順を合わせる
   const sortDefaultRef = useRef<ThreadSortOrder | null>(null);
   useLayoutEffect(() => {
     if (!thread || viewInitUriRef.current === thread.uri) return;
@@ -593,7 +604,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
   }, [thread]);
 
   // タグから記録項目へ書き換えられる自分の投稿 (#62)。所有者の判定は early return の
-  // 後なので myDid 基準で計算する (参加者・未ログインでは記録帳に入口を出さない)
+  // 後なので myDid 基準で計算する (参加者・未ログインでは一覧に入口を出さない)
   const migratePlans = useMemo(
     () => planFieldMigrations(posts, defs, myDid),
     [posts, defs, myDid],
@@ -662,7 +673,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
         .length > 0,
     [posts, defs, filter.fields, filter.tags, filter.ranges, freeTagCounts],
   );
-  // 記録帳の件数 (絞り込みシートの「N 件を表示」)。一覧と同じく検索語の反映は遅らせる
+  // 記録の件数 (絞り込みシートの「N 件を表示」)。RecordPanel と同じく検索語の反映は遅らせる
   const deferredQuery = useDeferredValue(filter.query);
   const logMatchedCount = useMemo(
     () =>
@@ -691,12 +702,13 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
       now,
     ],
   );
+  // 絞り込みシートの「未記録」の件数。ほかのチップと同じく期間を当てて数える
   const unrecordedCount = useMemo(
-    () => countUnrecorded(posts, defs),
-    [posts, defs],
+    () => countUnrecorded(filterByPeriod(posts, filter.period, now), defs),
+    [posts, defs, filter.period, now],
   );
 
-  // 記録帳の行から、タイムラインのその投稿へ移る。
+  // 一覧の行から、タイムラインのその投稿へ移る。
   // 期間・検索語・未記録はタイムラインに効かないので残す。項目・タグ・範囲の条件でその投稿が
   // 隠れるときだけ、項目・タグ・範囲の絞り込みを外す
   const scrollToPost = useCallback(
@@ -721,12 +733,41 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
     [posts, defs],
   );
 
-  // ふりかえりの分布から、その選択肢だけで絞った記録帳へ移る。
-  // 絞り込みは置き換える (期間・検索語・未記録も外す)
-  const jumpToLog = useCallback((next: { fields: FieldSelection }) => {
-    setFilter({ ...EMPTY_RECORD_FILTER, fields: next.fields });
-    setView("log");
+  // 記録の先頭 ([data-record-top]) が固定ヘッダーより上に流れているときだけ、そこへ戻す。
+  // 先頭より上にいるときは動かさない。描画後に測る
+  const scrollRecordTop = useCallback(() => {
+    requestAnimationFrame(() => {
+      scrollAboveToTop(document.querySelector("[data-record-top]"));
+    });
   }, []);
+  // 「分析 / 一覧」の切り替え。スクロール位置は覚えず、記録の先頭から見せる
+  const changeRecordView = useCallback(
+    (next: "log" | "review") => {
+      setView(next);
+      scrollRecordTop();
+    },
+    [scrollRecordTop],
+  );
+  // 「タイムライン / 記録」の切り替え。記録へ移るときは、表示切り替えより下にいれば
+  // 表示切り替えを固定ヘッダーの直下まで戻す。タイムラインへ戻るときは動かさない
+  const changeView = useCallback((next: ThreadView) => {
+    setView(next);
+    if (next === "timeline") return;
+    requestAnimationFrame(() => {
+      scrollAboveToTop(document.querySelector("[data-view-switch]"));
+    });
+  }, []);
+
+  // 分析の分布から、その選択肢だけで絞った一覧へ移る。
+  // 絞り込みは置き換える (期間・検索語・未記録も外す)
+  const jumpToLog = useCallback(
+    (next: { fields: FieldSelection }) => {
+      setFilter({ ...EMPTY_RECORD_FILTER, fields: next.fields });
+      setView("log");
+      scrollRecordTop();
+    },
+    [scrollRecordTop],
+  );
 
   // スレッドの切り替えや投稿の削除・編集で消えたタグ (選択肢扱いになったタグを含む)
   // が選択に残り続けると「絞り込んでいるのに 0 件」の状態から抜けられなくなるため、
@@ -1106,7 +1147,8 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
     dismissModal(resetModal);
   }, [dismissModal, resetModal]);
 
-  // 絞り込みシートを「N 件を表示」で閉じたら、閉じた行 (結果の先頭) を表示切り替えの直下まで送る。
+  // 絞り込みシートを「N 件を表示」で閉じたら、タイムラインは閉じた行 (結果の先頭) を表示切り替えの
+  // 直下まで送り、記録は記録の先頭へ戻す。
   // 背景・ESC・戻るで閉じたときは動かさない。スクロールはシートが外れて body のスクロールが戻ってから
   const scrollToResultsRef = useRef(false);
   const showFilterResults = useCallback(() => {
@@ -1117,13 +1159,17 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
     if (modal !== null || !scrollToResultsRef.current) return;
     scrollToResultsRef.current = false;
     const id = requestAnimationFrame(() => {
+      if (view !== "timeline") {
+        scrollAboveToTop(document.querySelector("[data-record-top]"));
+        return;
+      }
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       document
         .querySelector("[data-filter-summary]")
         ?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
     });
     return () => cancelAnimationFrame(id);
-  }, [modal]);
+  }, [modal, view]);
 
   const onModalSubmitted = useCallback(() => {
     dismissModal(() => {
@@ -1406,7 +1452,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
 
       {/* Timeline / 記録 */}
       <div className="mx-auto max-w-3xl px-4 pt-10 pb-28 sm:px-5">
-        <ViewSwitch view={view} onChange={setView} />
+        <ViewSwitch view={view} onChange={changeView} />
 
         {/* 終了したスレッドでも変えられる (編集画面と同じ扱い) */}
         {defaultViewSave === "saved" ? (
@@ -1438,41 +1484,27 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
         )}
 
         {view !== "timeline" && (
-          <>
-            <RecordTabs view={view} onChange={setView} />
-            {view === "log" && (
-              <RecordLog
-                posts={posts}
-                thread={thread}
-                filter={filter}
-                onFilterChange={setFilter}
-                now={now}
-                onOpenFilter={() => setModal("filter")}
-                tagNames={tagNames}
-                onOpenPost={scrollToPost}
-                sortOrder={logSortOrder}
-                onSortOrderChange={setLogSortOrder}
-                canManagePost={canManagePost}
-                onEditPost={openCheckpointEdit}
-                canEdit={isOwner}
-                onEditFields={() => setModal("thread-edit-fields")}
-                migrateCount={migratePlans.length}
-                onOpenMigrate={() => setModal("fields-migrate")}
-              />
-            )}
-            {view === "review" && (
-              <RecordReview
-                posts={posts}
-                thread={thread}
-                filter={filter}
-                onFilterChange={setFilter}
-                now={now}
-                onOpenFilter={() => setModal("filter")}
-                tagNames={tagNames}
-                onJumpToLog={jumpToLog}
-              />
-            )}
-          </>
+          <RecordPanel
+            posts={posts}
+            thread={thread}
+            view={view}
+            onViewChange={changeRecordView}
+            filter={filter}
+            onFilterChange={setFilter}
+            now={now}
+            onOpenFilter={() => setModal("filter")}
+            tagNames={tagNames}
+            onOpenPost={scrollToPost}
+            sortOrder={logSortOrder}
+            onSortOrderChange={setLogSortOrder}
+            canManagePost={canManagePost}
+            onEditPost={openCheckpointEdit}
+            canEdit={isOwner}
+            onEditFields={() => setModal("thread-edit-fields")}
+            migrateCount={migratePlans.length}
+            onOpenMigrate={() => setModal("fields-migrate")}
+            onJumpToLog={jumpToLog}
+          />
         )}
 
         {view === "timeline" && (
@@ -1843,7 +1875,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
         />
       )}
 
-      {/* 絞り込みシート (タイムライン・記録帳で共通)。履歴は modal が持つ */}
+      {/* 絞り込みシート (タイムライン・記録で共通)。履歴は modal が持つ */}
       <FilterSheet
         open={modal === "filter"}
         onClose={closeModal}

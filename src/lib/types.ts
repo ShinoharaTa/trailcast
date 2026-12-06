@@ -10,7 +10,7 @@ export const TAG_INDEX_RKEY = "self";
 
 export type ThreadSortOrder = "asc" | "desc";
 
-/** スレッド詳細の表示。timeline = タイムライン、log = 記録帳、review = ふりかえり */
+/** スレッド詳細の表示。timeline = タイムライン、log = 記録の一覧、review = 記録の分析 */
 export type ThreadView = "timeline" | "log" | "review";
 
 /**

@@ -15,6 +15,7 @@
 | 横余白 | --spacing-ctl-px-sm | 0.625rem (10) | px-ctl-px-sm | xs / sm チップの左右 |
 | 間隔 | --spacing-ctl-gap | 0.5rem (8) | gap-ctl-gap | チップ同士・部品同士の間隔 |
 | 寸法 | --spacing-fab / --spacing-fab-inset | 3.5rem (56) / 1.5rem (24) | size-fab / bottom-fab-inset right-fab-inset | 右下の新規投稿ボタン (FAB) の大きさと画面端からの距離。FAB と重ねたくない部品の余白の計算にも使う |
+| 寸法 | --spacing-fab-clear | fab ＋ fab-inset (80) | pr-fab-clear | FAB の列。右に空けて文字・数字を FAB と重ねない（0 件の提案、分析の各節） |
 | 余白 | --spacing-gutter | 1.5rem (24) | px-gutter | Modal とシートの本文の左右。sm:px-8 はそのまま |
 | 角丸 | --radius-ctl | 0.75rem (12) | rounded-ctl | 入力欄・検索欄・選択行・ボタン・textarea・表示切り替え |
 | 角丸 | --radius-panel | 1rem (16) | rounded-panel | Modal、シート（上 2 角）。チップとアイコンボタンは rounded-full |

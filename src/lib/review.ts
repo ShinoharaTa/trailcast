@@ -1,4 +1,4 @@
-// ふりかえり (記録モード) の集計の純関数群。仕様は docs/record-mode.md §6.2。
+// 記録の分析の集計の純関数群。仕様は docs/record-mode.md §6.2。
 //
 // 期間・日付キーは src/lib/period.ts (#140 で移した)。ローカル時刻で作る。
 // 「いま」に依存する関数は now を引数で受け取る (テストで固定する)。
@@ -120,7 +120,7 @@ export function optionShares(
 }
 
 // ─── number ──────────────────────────────────────────────────
-// duration はふりかえりの集計対象外 (§8 D-11)
+// duration は分析の集計対象外 (§8 D-11)
 
 export interface NumericCard extends NumericSummary {
   /** 時系列 (checkpointAt 昇順)。推移グラフ (5c) 用。不正な日付の投稿は含めない */

@@ -152,7 +152,7 @@ describe("optionShares", () => {
     expect(optionShares([], kind)).toEqual({ total: 0, items: [], unset: 0 });
   });
 
-  it("件数は絞り込みなしの記録帳のチップ (fieldFilterGroups) と一致する", () => {
+  it("件数は絞り込みなしの一覧のチップ (fieldFilterGroups) と一致する", () => {
     const posts = [
       at("", { fields: [select("kind", ["web"])] }),
       at("", { fields: [select("kind", ["room", "web"])] }),
