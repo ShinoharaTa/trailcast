@@ -145,6 +145,11 @@ describe("isRecordFilterActive", () => {
     expect(isRecordFilterActive(f)).toBe(true);
     expect(isRecordFilterActive(f, { timeline: true })).toBe(true);
   });
+  it("期間だけで true。timeline では見ない", () => {
+    const f: RecordFilter = { ...EMPTY_RECORD_FILTER, period: "y:2026" };
+    expect(isRecordFilterActive(f)).toBe(true);
+    expect(isRecordFilterActive(f, { timeline: true })).toBe(false);
+  });
 });
 
 describe("isPostUnrecorded / countUnrecorded", () => {
@@ -266,6 +271,7 @@ describe("applyRecordFilter", () => {
       fields: {},
       tags: ["x"],
       ranges: {},
+      period: "all",
       query: "none",
       unrecorded: true,
     };
@@ -286,6 +292,7 @@ describe("applyRecordFilter", () => {
       fields: {},
       tags: ["x"],
       ranges: {},
+      period: "all",
       query: "none",
       unrecorded: true,
     };
@@ -320,6 +327,37 @@ describe("applyRecordFilter", () => {
     expect(applyRecordFilter(ps, defs, { ...f, tags: ["x"] })).toEqual([ps[2]]);
     // 値の無い投稿は範囲に一致しないので、未記録とは両立しない
     expect(applyRecordFilter(ps, defs, { ...f, unrecorded: true })).toEqual([]);
+  });
+
+  describe("期間", () => {
+    const now = new Date("2026-10-28T12:00:00+09:00");
+    const ps: PostLike[] = [
+      { checkpointAt: "2025-12-31T23:59:59+09:00", fields: [select("kind", ["hall"])] },
+      { checkpointAt: "2026-01-01T00:00:00+09:00", fields: [select("kind", ["hall"])] },
+      { checkpointAt: "2026-07-28T11:59:59+09:00", fields: [select("kind", ["room"])] },
+      { checkpointAt: "2026-07-28T12:00:00+09:00", fields: [select("kind", ["hall"])] },
+    ];
+
+    it("期間 × 項目は AND", () => {
+      const f: RecordFilter = { ...EMPTY_RECORD_FILTER, period: "y:2026" };
+      expect(applyRecordFilter(ps, defs, f, { now })).toEqual(ps.slice(1));
+      expect(
+        applyRecordFilter(ps, defs, { ...f, fields: { kind: ["hall"] } }, { now }),
+      ).toEqual([ps[1], ps[3]]);
+    });
+    it("timeline は期間を無視する", () => {
+      const f: RecordFilter = { ...EMPTY_RECORD_FILTER, period: "y:2026" };
+      expect(applyRecordFilter(ps, defs, f, { timeline: true, now })).toBe(ps);
+    });
+    it("all は同じ参照", () => {
+      expect(applyRecordFilter(ps, defs, EMPTY_RECORD_FILTER, { now })).toBe(ps);
+    });
+    it("now で 3m の境界が決まる", () => {
+      const f: RecordFilter = { ...EMPTY_RECORD_FILTER, period: "3m" };
+      expect(applyRecordFilter(ps, defs, f, { now })).toEqual([ps[3]]);
+      const later = new Date("2026-10-29T12:00:00+09:00");
+      expect(applyRecordFilter(ps, defs, f, { now: later })).toEqual([]);
+    });
   });
 });
 

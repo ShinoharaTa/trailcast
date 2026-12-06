@@ -1,7 +1,8 @@
 // 記録モード (タイムライン / 記録帳 / ふりかえり) の純関数群。仕様は docs/record-mode.md §5.2。
 //
 // 記録帳の絞り込みは タイムラインと同じ RecordFilter を共有する。
-// 検索語 (query) と未記録 (unrecorded) は記録帳だけで効き、タイムラインは見ない。
+// 期間 (period)・検索語 (query)・未記録 (unrecorded) は記録帳・ふりかえりだけで効き、
+// タイムラインは見ない。
 // 項目・タグ・範囲は両方で効く。
 
 import type {
@@ -21,6 +22,7 @@ import {
   type RangeSelection,
 } from "@/lib/fields";
 import { formatResolvedValue } from "@/lib/fields-format";
+import { filterByPeriod, type PeriodKey } from "@/lib/period";
 
 export type { ThreadView };
 
@@ -72,6 +74,8 @@ export interface RecordFilter {
   tags: string[];
   /** number 項目の範囲 (入力欄の生文字列) */
   ranges: RangeSelection;
+  /** 記録帳・ふりかえりのみ。"all" = 期間で絞らない */
+  period: PeriodKey;
   /** 記録帳のみ */
   query: string;
   /** 記録帳のみ */
@@ -82,14 +86,21 @@ export const EMPTY_RECORD_FILTER: RecordFilter = {
   fields: {},
   tags: [],
   ranges: {},
+  period: "all",
   query: "",
   unrecorded: false,
 };
 
+/** timeline: タイムライン用 (fields / tags / ranges だけ)。now: 期間の基準時刻 (省略時は new Date()) */
+export interface FilterOpts {
+  timeline?: boolean;
+  now?: Date;
+}
+
 /** 絞り込み中か。timeline: true なら fields / tags / ranges だけを見る */
 export function isRecordFilterActive(
   f: RecordFilter,
-  opts?: { timeline?: boolean },
+  opts?: FilterOpts,
 ): boolean {
   if (
     Object.keys(f.fields).length > 0 ||
@@ -99,7 +110,9 @@ export function isRecordFilterActive(
     return true;
   }
   if (opts?.timeline) return false;
-  return f.unrecorded || parseQuery(f.query).length > 0;
+  return (
+    f.period !== "all" || f.unrecorded || parseQuery(f.query).length > 0
+  );
 }
 
 export interface PostLike {
@@ -173,19 +186,23 @@ export function searchPosts<T extends PostLike>(
 }
 
 /**
- * 記録帳の絞り込み。順に unrecorded → fields → tags → ranges → query。
- * opts.timeline が true なら fields / tags / ranges のみ (タイムライン用)。
+ * 記録帳の絞り込み。順に unrecorded → period → fields → tags → ranges → query。
+ * opts.timeline が true なら fields / tags / ranges のみ (タイムライン用。期間も当てない)。
+ * 期間の基準時刻は opts.now (省略時は new Date())。
  * 何も当てなければ同じ参照を返す。
  */
 export function applyRecordFilter<T extends PostLike>(
   posts: T[],
   defs: FieldDef[],
   filter: RecordFilter,
-  opts?: { timeline?: boolean },
+  opts?: FilterOpts,
 ): T[] {
   let out = posts;
   if (!opts?.timeline && filter.unrecorded) {
     out = out.filter((p) => isPostUnrecorded(p, defs));
+  }
+  if (!opts?.timeline && filter.period !== "all") {
+    out = filterByPeriod(out, filter.period, opts?.now ?? new Date());
   }
   out = filterPostsByFieldsAndTags(
     out,

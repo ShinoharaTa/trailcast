@@ -4,6 +4,7 @@ import {
   filterConditions,
   fitChipCount,
   foldFilterChips,
+  periodChips,
   relaxSuggestions,
   removeCondition,
   type FilterCondition,
@@ -120,6 +121,39 @@ describe("filterConditions", () => {
   });
 });
 
+describe("filterConditions の期間", () => {
+  const filter = f({ query: "謎", period: "y:2026", fields: { org: ["a"] } });
+
+  it("期間は検索語の次。fieldLabel は「期間」", () => {
+    const out = filterConditions(filter, defs, tagNames);
+    expect(out.map((c) => c.label)).toEqual([
+      "“謎”",
+      "期間 2026年",
+      "主催 パズル座",
+    ]);
+    expect(out[1]).toEqual({
+      key: "period",
+      kind: "period",
+      label: "期間 2026年",
+      fieldLabel: "期間",
+      period: "y:2026",
+    });
+    expect(
+      filterConditions(f({ period: "3m" }), defs, tagNames)[0].label,
+    ).toBe("期間 直近3か月");
+  });
+  it("timeline では出ない", () => {
+    expect(
+      filterConditions(filter, defs, tagNames, { timeline: true }).map(
+        (c) => c.kind,
+      ),
+    ).toEqual(["option"]);
+  });
+  it("all では出ない", () => {
+    expect(filterConditions(f({ period: "all" }), defs, tagNames)).toEqual([]);
+  });
+});
+
 describe("removeCondition", () => {
   const base = f({
     query: "謎",
@@ -136,6 +170,13 @@ describe("removeCondition", () => {
     return c;
   };
 
+  it("期間を外すと all。他は残る", () => {
+    const withPeriod = { ...base, period: "1y" as const };
+    const c = filterConditions(withPeriod, defs, tagNames).find(
+      (x) => x.kind === "period",
+    )!;
+    expect(removeCondition(withPeriod, c)).toEqual(base);
+  });
   it("検索語", () => {
     expect(removeCondition(base, find("query", "“謎”")).query).toBe("");
   });
@@ -173,6 +214,13 @@ describe("clearConditions", () => {
   });
   it("記録帳は全部外す", () => {
     expect(clearConditions(base)).toEqual(EMPTY_RECORD_FILTER);
+  });
+  it("記録帳は期間も外れる。timeline では期間が残る", () => {
+    const withPeriod = { ...base, period: "y:2026" as const };
+    expect(clearConditions(withPeriod)).toEqual(EMPTY_RECORD_FILTER);
+    expect(clearConditions(withPeriod, { timeline: true })).toEqual(
+      f({ query: "謎", unrecorded: true, period: "y:2026" }),
+    );
   });
   it("timeline では検索語・未記録が残る", () => {
     expect(clearConditions(base, { timeline: true })).toEqual(
@@ -238,6 +286,25 @@ describe("relaxSuggestions", () => {
     const p = [...posts, post({ fields: [num("ppl", "2")] })];
     expect(relaxSuggestions(p, defs, filter, tagNames)).toEqual([
       { condition: filterConditions(filter, defs, tagNames)[0], count: p.length },
+    ]);
+  });
+
+  it("期間を外すと件数が戻る提案が出る", () => {
+    const now = new Date("2026-10-28T12:00:00+09:00");
+    const p = [
+      ...posts,
+      post({ checkpointAt: "2025-06-01T10:00:00+09:00", fields: [select("org", ["a"])] }),
+    ];
+    // 2025 年かつ 主催 謎屋 は 0 件。期間を外す → 謎屋 3 件、主催を外す → 2025 年 1 件
+    const filter = f({ period: "y:2025", fields: { org: ["b"] } });
+    expect(
+      relaxSuggestions(p, defs, filter, tagNames, { now }).map((s) => [
+        s.condition.label,
+        s.count,
+      ]),
+    ).toEqual([
+      ["期間 2025年", 3],
+      ["主催 謎屋", 1],
     ]);
   });
 
@@ -327,5 +394,41 @@ describe("fitChipCount", () => {
   });
   it("0 個なら 0", () => {
     expect(fitChipCount([], 200, 8, 40)).toBe(0);
+  });
+});
+
+describe("periodChips", () => {
+  const now = new Date("2026-10-28T12:00:00+09:00");
+  const posts = [
+    post({ checkpointAt: "2024-03-01T10:00:00+09:00", fields: [select("org", ["a"])] }),
+    post({ checkpointAt: "2025-03-01T10:00:00+09:00", fields: [select("org", ["b"])] }),
+    post({ checkpointAt: "2026-01-01T10:00:00+09:00", fields: [select("org", ["a"])] }),
+    post({ checkpointAt: "2026-09-01T10:00:00+09:00", fields: [select("org", ["b"])] }),
+    post({ checkpointAt: "2026-10-01T10:00:00+09:00", fields: [select("org", ["a"])] }),
+  ];
+
+  it("all を含まず、直近3か月 → 直近1年 → 年の新しい順", () => {
+    expect(periodChips(posts, defs, EMPTY_RECORD_FILTER, now).map((c) => c.label)).toEqual([
+      "直近3か月",
+      "直近1年",
+      "2026年",
+      "2025年",
+      "2024年",
+    ]);
+  });
+  it("count は期間以外の条件を当てた件数", () => {
+    const chips = periodChips(posts, defs, f({ fields: { org: ["a"] } }), now);
+    expect(chips.map((c) => [c.key, c.count])).toEqual([
+      ["3m", 1],
+      ["1y", 2],
+      ["y:2026", 2],
+      ["y:2025", 0],
+      ["y:2024", 1],
+    ]);
+  });
+  it("選択中の期間だけ active。count は選択中の期間に左右されない", () => {
+    const chips = periodChips(posts, defs, f({ period: "y:2025" }), now);
+    expect(chips.filter((c) => c.active).map((c) => c.key)).toEqual(["y:2025"]);
+    expect(chips.find((c) => c.key === "y:2026")?.count).toBe(3);
   });
 });

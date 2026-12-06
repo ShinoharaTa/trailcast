@@ -1,14 +1,26 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import {
+  useDeferredValue,
+  useMemo,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import type { FieldDef, PostWithMeta, ThreadWithMeta } from "@/lib/types";
 import { FIELD_UNSET, type FieldSelection } from "@/lib/fields";
+import { dayLabel, spansMultipleYears, type PeriodKey } from "@/lib/period";
+import { applyRecordFilter, type RecordFilter } from "@/lib/record";
+import {
+  clearConditions,
+  filterConditions,
+  relaxSuggestions,
+  removeCondition,
+  type FilterCondition,
+} from "@/lib/record-conditions";
 import {
   HEATMAP_WEEKS,
-  availablePeriods,
   barLayout,
-  dayLabel,
-  filterByPeriod,
   formatStat,
   heatmapCells,
   monthlySeries,
@@ -16,11 +28,11 @@ import {
   optionShares,
   reviewKpis,
   sparklineLayout,
-  spansMultipleYears,
   type MonthlyMetric,
-  type PeriodKey,
 } from "@/lib/review";
 import { Heatmap, MonthlyBars, Sparkline } from "@/components/record/charts";
+import { FilterEmptyState } from "@/components/ui/filter-empty-state";
+import { FilterSummaryRow } from "@/components/ui/filter-summary-row";
 
 /** thread.fields が無いときの defs。毎 render で新しい配列を作らず参照を固定する */
 const NO_FIELDS: FieldDef[] = [];
@@ -59,118 +71,143 @@ function reviewFields(posts: PostWithMeta[], defs: FieldDef[]): FieldDef[] {
 /**
  * ふりかえりパネル。仕様は docs/record-mode.md §6.3 / §7.4。
  *
- * - 期間は このパネルの中だけの state (記録帳と共有しない)
- * - 分布の棒を押すと、その選択肢だけで絞った記録帳へ移る (期間は持ち越さない)
+ * - 絞り込み (期間を含む) は記録帳と同じ filter を共有し、数字はすべて絞り込んだ投稿から作る
+ * - 先頭に記録帳と同じ閉じた絞り込みの行を出す。条件はシート (親が持つ FilterSheet) で選ぶ
+ * - 分布の棒を押すと、その選択肢だけで絞った記録帳へ移る (ほかの条件は外す)
  */
 export function RecordReview({
   posts,
   thread,
+  filter,
+  onFilterChange,
+  now,
+  onOpenFilter,
+  tagNames,
   onJumpToLog,
 }: {
   /** 絞り込み前の全投稿 (並び順は問わない) */
   posts: PostWithMeta[];
   thread: ThreadWithMeta;
+  filter: RecordFilter;
+  onFilterChange: Dispatch<SetStateAction<RecordFilter>>;
+  /** 期間の基準時刻 (親で 1 度だけ作ったもの) */
+  now: Date;
+  /** 絞り込みシートを開く */
+  onOpenFilter: () => void;
+  /** tagKey → 表示名 (条件チップの名前) */
+  tagNames: ReadonlyMap<string, string>;
   onJumpToLog: (next: { fields: FieldSelection }) => void;
 }) {
   const defs = thread.fields ?? NO_FIELDS;
-  const [periodKey, setPeriodKey] = useState<PeriodKey>("all");
-  // 期間の基準時刻。開いている間に「直近」の範囲がずれないよう、マウント時に固定する
-  const [now] = useState(() => new Date());
-
-  const periods = useMemo(() => availablePeriods(posts, now), [posts, now]);
-  // 投稿の削除などで選んでいた年が消えたら全期間に戻す
-  const activeKey = periods.some((p) => p.key === periodKey)
-    ? periodKey
-    : "all";
-  const inPeriod = useMemo(
-    () => filterByPeriod(posts, activeKey, now),
-    [posts, activeKey, now],
+  // 記録帳と同じく、検索語の反映は遅らせる
+  const deferredQuery = useDeferredValue(filter.query);
+  const deferredFilter = useMemo(
+    () => ({ ...filter, query: deferredQuery }),
+    [filter, deferredQuery],
   );
-  const kpis = useMemo(() => reviewKpis(inPeriod), [inPeriod]);
-  const fields = useMemo(() => reviewFields(posts, defs), [posts, defs]);
-  const heatmap = useMemo(() => heatmapCells(posts, now), [posts, now]);
+  const rows = useMemo(
+    () => applyRecordFilter(posts, defs, deferredFilter, { now }),
+    [posts, defs, deferredFilter, now],
+  );
+  const conditions = useMemo(
+    () => filterConditions(deferredFilter, defs, tagNames, { now }),
+    [deferredFilter, defs, tagNames, now],
+  );
+  const suggestions = useMemo(
+    () =>
+      rows.length === 0 && posts.length > 0
+        ? relaxSuggestions(posts, defs, deferredFilter, tagNames, { now })
+        : [],
+    [rows.length, posts, defs, deferredFilter, tagNames, now],
+  );
+  const clearAll = () => onFilterChange((prev) => clearConditions(prev));
+  const removeOne = (c: FilterCondition) =>
+    onFilterChange((prev) => removeCondition(prev, c));
+
+  const kpis = useMemo(() => reviewKpis(rows), [rows]);
+  const fields = useMemo(() => reviewFields(rows, defs), [rows, defs]);
+  const heatmap = useMemo(() => heatmapCells(rows, now), [rows, now]);
 
   return (
     <div>
-      <div
-        role="group"
-        aria-label="期間"
-        className="mb-4 flex flex-wrap gap-2 md:gap-1.5"
-      >
-        {periods.map((p) => {
-          const active = p.key === activeKey;
-          return (
-            <button
-              key={p.key}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setPeriodKey(p.key)}
-              className={`rounded-full px-3.5 py-2 text-sm font-medium transition md:px-3 md:py-1 md:text-xs ${
-                active
-                  ? "bg-indigo-500 text-white shadow-sm shadow-indigo-900/40"
-                  : "bg-white/5 text-white/60 hover:bg-white/10 hover:text-white/90"
-              }`}
-            >
-              {p.label}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-4">
-        <Kpi value={String(kpis.count)} unit="件" label="記録" />
-        <Kpi value={String(kpis.activeDays)} unit="日" label="活動日" />
-        <Kpi
-          value={kpis.perMonth === null ? "—" : kpis.perMonth.toFixed(1)}
-          unit={kpis.perMonth === null ? undefined : "/月"}
-          label="月あたり"
+      {posts.length > 0 && (
+        <FilterSummaryRow
+          conditions={conditions}
+          matchedCount={rows.length}
+          totalCount={posts.length}
+          onOpen={onOpenFilter}
+          onRemove={removeOne}
+          onClear={clearAll}
+          className="mb-4"
         />
-        <Kpi
-          value={kpis.busiestDay ? String(kpis.busiestDay.count) : "—"}
-          unit={kpis.busiestDay ? "件" : undefined}
-          label="1 日最多"
-          sub={
-            kpis.busiestDay
-              ? dayLabel(kpis.busiestDay.day, spansMultipleYears(inPeriod))
-              : undefined
-          }
-        />
-      </div>
+      )}
 
-      <MonthlySection
-        posts={posts}
-        defs={defs}
-        fields={fields}
-        periodKey={activeKey}
-        now={now}
-      />
-
-      <section className="mt-7">
-        <SectionHeading
-          title="活動した日"
-          note={`直近 ${HEATMAP_WEEKS} 週`}
+      {rows.length === 0 && posts.length > 0 ? (
+        <FilterEmptyState
+          message="条件に合う記録はありません"
+          totalCount={posts.length}
+          suggestions={suggestions}
+          onRelax={removeOne}
+          onClear={clearAll}
         />
-        <Heatmap
-          cells={heatmap.cells}
-          monthLabels={heatmap.monthLabels}
-          weeks={HEATMAP_WEEKS}
-          now={now}
-        />
-      </section>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-4">
+            <Kpi value={String(kpis.count)} unit="件" label="記録" />
+            <Kpi value={String(kpis.activeDays)} unit="日" label="活動日" />
+            <Kpi
+              value={kpis.perMonth === null ? "—" : kpis.perMonth.toFixed(1)}
+              unit={kpis.perMonth === null ? undefined : "/月"}
+              label="月あたり"
+            />
+            <Kpi
+              value={kpis.busiestDay ? String(kpis.busiestDay.count) : "—"}
+              unit={kpis.busiestDay ? "件" : undefined}
+              label="1 日最多"
+              sub={
+                kpis.busiestDay
+                  ? dayLabel(kpis.busiestDay.day, spansMultipleYears(rows))
+                  : undefined
+              }
+            />
+          </div>
 
-      {fields.map((def) =>
-        def.type === "select" ? (
-          <SelectSection
-            key={def.id}
-            def={def}
-            posts={inPeriod}
-            onJump={(optionId) =>
-              onJumpToLog({ fields: { [def.id]: [optionId] } })
-            }
+          <MonthlySection
+            posts={rows}
+            defs={defs}
+            fields={fields}
+            periodKey={filter.period}
+            now={now}
           />
-        ) : (
-          <NumericSection key={def.id} def={def} posts={inPeriod} />
-        ),
+
+          <section className="mt-7">
+            <SectionHeading
+              title="活動した日"
+              note={`直近 ${HEATMAP_WEEKS} 週`}
+            />
+            <Heatmap
+              cells={heatmap.cells}
+              monthLabels={heatmap.monthLabels}
+              weeks={HEATMAP_WEEKS}
+              now={now}
+            />
+          </section>
+
+          {fields.map((def) =>
+            def.type === "select" ? (
+              <SelectSection
+                key={def.id}
+                def={def}
+                posts={rows}
+                onJump={(optionId) =>
+                  onJumpToLog({ fields: { [def.id]: [optionId] } })
+                }
+              />
+            ) : (
+              <NumericSection key={def.id} def={def} posts={rows} />
+            ),
+          )}
+        </>
       )}
     </div>
   );
