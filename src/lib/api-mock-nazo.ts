@@ -88,8 +88,6 @@ const F = {
   format: "f_format",
   result: "f_result",
   people: "f_people",
-  time: "f_time",
-  rating: "f_rating",
 } as const;
 
 const nazoFieldDefs: FieldDef[] = [
@@ -98,8 +96,6 @@ const nazoFieldDefs: FieldDef[] = [
   { id: F.format, label: "形式", type: "select", options: FORMATS },
   { id: F.result, label: "結果", type: "select", options: RESULTS },
   { id: F.people, label: "人数", type: "number", unit: "人", scale: 0 },
-  { id: F.time, label: "所要時間", type: "duration" },
-  { id: F.rating, label: "満足度", type: "number", scale: 0 },
 ];
 
 const GENRES = ["推理", "ひらめき", "ストーリー", "体験型"];
@@ -117,7 +113,7 @@ function nazoThread(
 ): ThreadRecord {
   return {
     title,
-    description: "参加した謎解き公演の記録。主催・会場・結果・所要時間を残す。",
+    description: "参加した謎解き公演の記録。主催・会場・結果を残す。",
     visibility: "public",
     createdAt,
     ...(updatedAt ? { updatedAt } : {}),
@@ -195,8 +191,11 @@ function generatePost(
   const people =
     format.label === "持ち帰り" ? intBetween(rand, 1, 2) : intBetween(rand, 1, 6);
   const [minM, maxM] = MINUTES_BY_FORMAT[format.label];
-  const seconds = intBetween(rand, minM, maxM) * 60 + intBetween(rand, 0, 59);
-  const rating = success ? intBetween(rand, 3, 5) : intBetween(rand, 1, 4);
+  // 所要時間・満足度は項目から外した (#139)。乱数の並びを変えないよう、呼び出しだけ残す
+  intBetween(rand, minM, maxM);
+  intBetween(rand, 0, 59);
+  if (success) intBetween(rand, 3, 5);
+  else intBetween(rand, 1, 4);
 
   const genres = [pick(rand, GENRES)];
   if (rand() < 0.3) {
@@ -215,8 +214,6 @@ function generatePost(
     { $type: "net.shino3.trailcast.post#selectValue", field: F.format, options: [format.id] },
     { $type: "net.shino3.trailcast.post#selectValue", field: F.result, options: [result.id] },
     { $type: "net.shino3.trailcast.post#numberValue", field: F.people, value: String(people) },
-    { $type: "net.shino3.trailcast.post#durationValue", field: F.time, seconds },
-    { $type: "net.shino3.trailcast.post#numberValue", field: F.rating, value: String(rating) },
   ];
 
   return {

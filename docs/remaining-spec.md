@@ -744,3 +744,4 @@ export interface AppHeaderProps {
 - 表示（タイムラインのチップ、記録帳）は従来どおり `formatDuration`。
 - **ふりかえり（5b / 5c）の集計から duration を外す**: 数値カード（件数/合計/平均/最大/最小）、推移、月別の指標の選択肢に duration 項目を出さない。number だけ。
 - 範囲絞り込み（#74）も number のみ（§5）。
+- **duration は新規作成不可（2026-12-06、#139）**: スレッド編集の型の選択肢と、他スレッドからのコピーから外した。既存の duration 項目は入力・表示・編集保存とも従来どおり。lexicon の def は残し description に deprecated と書く。`rating` 型は不採用。

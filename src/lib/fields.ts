@@ -741,7 +741,8 @@ export function convertTagGroupsToFields(
 /**
  * 他のスレッドの定義を複製する。archived の項目・選択肢は持ち込まず、
  * 項目と選択肢の id はすべて振り直す (コピー後は元のスレッドと独立させる)。
- * archived を除くと選択肢が無くなる select は落とす。MAX_FIELDS 件で打ち切る。
+ * archived を除くと選択肢が無くなる select は落とす。duration は新規作成をやめたので
+ * 持ち込まない (#139)。MAX_FIELDS 件で打ち切る。
  * 戻り値は未サニタイズ。保存前に必ず sanitizeFieldsForRecord を通すこと。
  */
 export function copyFieldDefs(defs: FieldDef[]): FieldDef[] {
@@ -749,6 +750,7 @@ export function copyFieldDefs(defs: FieldDef[]): FieldDef[] {
   for (const def of defs) {
     if (out.length >= MAX_FIELDS) break;
     if (def.archived) continue;
+    if (def.type === "duration") continue;
     const next: FieldDef = { ...def, id: generateFieldId() };
     if (def.type === "select") {
       next.options = (def.options ?? [])
