@@ -86,16 +86,37 @@ export function searchOptions<T extends { id: string; label: string }>(
   return { hits, exact };
 }
 
-/** 一致部分の強調用に、名前を前・一致・後に分ける。見つからなければ null */
+/**
+ * 一致部分の強調用に、名前を前・一致・後に分ける。見つからなければ null。
+ * 比較は searchOptions と同じ NFKC → 小文字。名前は 1 文字ずつ正規化して、
+ * 正規化後の位置から元の名前の位置に戻す (全角の入力でも元の表記のまま切り出す)
+ */
 export function splitMatch(
   label: string,
   query: string,
 ): [string, string, string] | null {
-  const q = query.trim().toLowerCase();
+  const q = searchKey(query);
   if (!q) return null;
-  const i = label.toLowerCase().indexOf(q);
+  let normalized = "";
+  // normalized の各位置が、元の名前のどの文字 (開始・終了位置) から来たか
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let pos = 0;
+  for (const ch of label) {
+    const n = ch.normalize("NFKC").toLowerCase();
+    normalized += n;
+    for (let k = 0; k < n.length; k++) {
+      starts.push(pos);
+      ends.push(pos + ch.length);
+    }
+    pos += ch.length;
+  }
+  const i = normalized.indexOf(q);
   if (i === -1) return null;
-  return [label.slice(0, i), label.slice(i, i + q.length), label.slice(i + q.length)];
+  // 1 文字が複数文字に展開される場合は、その文字ごと含める
+  const start = starts[i];
+  const end = ends[i + q.length - 1];
+  return [label.slice(0, start), label.slice(start, end), label.slice(end)];
 }
 
 /** 選択行に出す値。選んだ選択肢の名前を「、」でつなぐ。定義に無い id は飛ばす */

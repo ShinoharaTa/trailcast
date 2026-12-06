@@ -220,9 +220,7 @@ export function CheckpointEditScreen({
     >
       <div className="space-y-5">
         <div>
-          <label className={`mb-1.5 block ${fieldLabelClass}`}>
-            チェックポイント時刻
-          </label>
+          <label className={`mb-1.5 block ${fieldLabelClass}`}>日時</label>
           <input
             type="datetime-local"
             value={toLocalInput(checkpointAt)}
@@ -230,7 +228,7 @@ export function CheckpointEditScreen({
               const d = new Date(e.target.value);
               if (!isNaN(d.getTime())) setCheckpointAt(d.toISOString());
             }}
-            className={inputClass}
+            className={`w-full ${inputClass}`}
           />
         </div>
 

@@ -164,6 +164,15 @@ describe("splitMatch", () => {
     expect(splitMatch("SCRAP", "cr")).toEqual(["S", "CR", "AP"]);
   });
 
+  it("全角・大文字小文字の入力でも、元の表記のまま分ける", () => {
+    expect(splitMatch("SCRAP本店", "ｓｃｒ")).toEqual(["", "SCR", "AP本店"]);
+    expect(splitMatch("ＡＢＣ謎", "bc")).toEqual(["Ａ", "ＢＣ", "謎"]);
+  });
+
+  it("1 文字が複数文字に展開されるときはその文字ごと", () => {
+    expect(splitMatch("㍻の謎", "平")).toEqual(["", "㍻", "の謎"]);
+  });
+
   it("見つからなければ null", () => {
     expect(splitMatch("パズル座", "謎")).toBeNull();
   });
