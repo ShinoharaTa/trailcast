@@ -25,6 +25,12 @@ export interface BottomSheetProps {
   historyKind?: string;
 }
 
+// 開いているシート (開いた順)。ESC は一番上のシートだけが受ける。
+// body の overflow は最初のシートが開く前の値を持ち、最後のシートが閉じたら戻す
+// (入れ子のシートは閉じる順が前後しうるため)
+const openSheets: object[] = [];
+let overflowBeforeSheets = "";
+
 // 最後の領域 (footer か本文) に付ける下余白。Modal の safeBottom と同じ式
 const safeBottom = "pb-[max(--spacing(6),env(safe-area-inset-bottom))] sm:pb-8";
 
@@ -58,10 +64,16 @@ export function BottomSheet({
 
   useEffect(() => {
     if (!open) return;
-    const prevOverflow = document.body.style.overflow;
+    const token = {};
+    if (openSheets.length === 0) {
+      overflowBeforeSheets = document.body.style.overflow;
+    }
+    openSheets.push(token);
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
+      // シートの上に開いたシートがあれば、そちらに任せる
+      if (openSheets[openSheets.length - 1] !== token) return;
       // 下の Modal の ESC (window の bubble) に届かせない
       e.preventDefault();
       e.stopPropagation();
@@ -69,7 +81,10 @@ export function BottomSheet({
     };
     window.addEventListener("keydown", onKey, true);
     return () => {
-      document.body.style.overflow = prevOverflow;
+      openSheets.splice(openSheets.indexOf(token), 1);
+      if (openSheets.length === 0) {
+        document.body.style.overflow = overflowBeforeSheets;
+      }
       window.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
