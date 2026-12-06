@@ -59,6 +59,8 @@
   --color-line-focus: #818cf8;
   --color-fill: rgb(255 255 255 / 0.05);
   --color-fill-on: rgb(99 102 241 / 0.22);
+  /* モーダルとシートの面 */
+  --color-panel: var(--color-surface-800);
 
   /* 右下の新規投稿ボタン (FAB) の大きさと画面端からの距離 */
   --spacing-fab: 3.5rem;

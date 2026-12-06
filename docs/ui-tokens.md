@@ -32,6 +32,7 @@
 | 枠線 | --color-line-focus | #818cf8 | focus:border-line-focus / focus:ring-line-focus/20 | フォーカス（ring は 2px） |
 | 面 | --color-fill | rgb(255 255 255 / 0.05) | bg-fill | 入力欄・検索欄・選択行・未選択チップ |
 | 面 | --color-fill-on | rgb(99 102 241 / 0.22) | bg-fill-on | 選択中のチップ（文字は text-indigo-100） |
+| 面 | --color-panel | surface-800 (#1e293b) | bg-panel | Modal とシートの面（重ねたときも同じ面に見せる）。シート内の sticky な検索欄の背景も |
 
 ## 決まり
 
