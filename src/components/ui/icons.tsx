@@ -104,6 +104,14 @@ export function SearchIcon(props: IconProps) {
   );
 }
 
+export function FilterIcon(props: IconProps) {
+  return (
+    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>
+      <path strokeLinecap="round" d="M4 6h16M7 12h10M10 18h4" />
+    </svg>
+  );
+}
+
 export function ChevronRightIcon(props: IconProps) {
   return (
     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>

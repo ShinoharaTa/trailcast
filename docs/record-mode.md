@@ -257,6 +257,19 @@ export function filterPostsByFieldsAndTags<T extends HasFieldValues>(
 - import から `groupTagCounts` を外す。`countWithTagAdded` は `freeTagChips` 内に移るので
   画面からは外す。
 
+#### 絞り込みシート（#132 で置き換え）
+`FieldFilterBar` は削除し、閉じた 1 行（`FilterSummaryRow`）と下から出るシート（`FilterSheet`）に置き換えた。
+純関数は `src/lib/record-conditions.ts`。
+- 初期状態は閉じた行（タイムライン・記録帳とも）。sticky にしない（日付バッジと重なるため）。
+  条件 0 は 1 段（「絞り込む」→「全体 件」）。条件があるときは 2 段で、1 段目に アイコン＋件数バッジ・「N/全体 件」・「解除」、
+  2 段目に条件チップを全幅で並べる（「会場 自宅」の形、× で外せる。入りきらない分は途中で切らず「+N」）。範囲は「人数 5人〜」の形。
+- 条件はシートで選び、選ぶたびにその場で反映する。シートの「N 件を表示」は閉じるだけ。
+  選択肢が `OPTION_PICKER_THRESHOLD`（8）を超える項目は、全体の件数の多い順で上位 5 個＋選択中だけ並べ、
+  残りは「ほか N 件」から登録と同じ `OptionPickerSheet` で選ぶ。
+- 解除は 1 種類: 記録帳は `EMPTY_RECORD_FILTER`、タイムラインは fields / tags / ranges だけ空にする（`clearConditions`）。
+- 0 件のときは、外すと件数が戻る条件を多い順に最大 2 つ「「主催 パズル座」を外す → 6 件」で出す（`relaxSuggestions`）。
+- 絞るものが無いタイムラインでも、所有者（未終了）かつ投稿 1 件以上なら記録項目の編集への文字ボタンを出す（#129）。
+
 ### 4.4 `thread-edit-screen.tsx`
 - `initialSection?: "fields"` に変更。記録項目の節（「記録項目」見出しの `div`）に ref を
   付け、開いたら 50ms 後に `scrollIntoView`。tagGroups 節への自動スクロールと
@@ -419,6 +432,10 @@ export function splitPostText(text: string | undefined): { title: string; note?:
     （チップのトグルと競合させない）。
 - 空状態: 「条件に合う記録はありません」+「クリア」。
 - 投稿 0 件: 「まだチェックポイントがありません」。
+
+- #132 で、検索欄・絞り込み・「整理」の未記録・結果バーの件数と「クリア」は絞り込みシートと閉じた 1 行へ移した。
+  上から 閉じた 1 行（投稿 1 件以上なら常に出す）→「タグを記録項目に書き換え」（条件は今のまま）→ 並び順 → 一覧。
+  検索語は条件チップ 1 個、未記録はシートの「整理」。0 件の表示は §4.3 の提案つき。
 
 #### thread-edit-screen
 - 「チェックポイントの並び順」の下に「既定の表示」節: `role="radiogroup"`、

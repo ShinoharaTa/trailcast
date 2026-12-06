@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -45,11 +46,12 @@ import {
 } from "@/components/ui/icons";
 import {
   countFreeTags,
+  fieldFilterGroups,
   initialFreeTagsForEdit,
+  rangeFilterRows,
   selectOptionTagKeys,
   pruneFieldSelection,
   pruneRangeSelection,
-  setRangeBound,
   toggleFieldOption,
   type FieldSelection,
 } from "@/lib/fields";
@@ -60,14 +62,24 @@ import {
   EMPTY_RECORD_FILTER,
   THREAD_VIEW_LABELS,
   applyRecordFilter,
+  countUnrecorded,
   defaultViewForRecord,
   effectiveDefaultView,
   isRecordFilterActive,
   type RecordFilter,
   type ThreadView,
 } from "@/lib/record";
-import { FieldFilterBar } from "@/components/ui/field-filter-bar";
-import { EmptyPostsState } from "@/components/ui/fields-entry";
+import {
+  clearConditions,
+  filterConditions,
+  relaxSuggestions,
+  removeCondition,
+  type FilterCondition,
+} from "@/lib/record-conditions";
+import { EmptyPostsState, fieldsEditLabel } from "@/components/ui/fields-entry";
+import { FilterEmptyState } from "@/components/ui/filter-empty-state";
+import { FilterSheet } from "@/components/ui/filter-sheet";
+import { FilterSummaryRow } from "@/components/ui/filter-summary-row";
 import { PostFieldValues, PostTags } from "@/components/ui/post-field-values";
 import { RecordTabs, ViewSwitch } from "@/components/record/view-switch";
 import { RecordLog } from "@/components/record/record-log";
@@ -104,7 +116,8 @@ type ModalKind =
   | "bsky-import"
   | "thread-edit"
   | "thread-edit-fields"
-  | "fields-migrate";
+  | "fields-migrate"
+  | "filter";
 
 /** thread.fields が無いときの defs。毎 render で新しい配列を作らず参照を固定する */
 const NO_FIELDS: FieldDef[] = [];
@@ -610,19 +623,66 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
     },
     [],
   );
-  const setRange = useCallback(
-    (fieldId: string, bound: "min" | "max", raw: string) => {
-      setFilter((prev) => ({
-        ...prev,
-        ranges: setRangeBound(prev.ranges, fieldId, bound, raw),
-      }));
-    },
+  // タイムラインから解除するのは、タイムラインで効いている項目・タグ・範囲だけ
+  const clearFilter = useCallback(() => {
+    setFilter((prev) => clearConditions(prev, { timeline: true }));
+  }, []);
+  const removeFilterCondition = useCallback(
+    (c: FilterCondition) => setFilter((prev) => removeCondition(prev, c)),
     [],
   );
-  // タイムラインの絞り込みバーから解除するのは、タイムラインで効いている項目・タグ・範囲だけ
-  const clearFilter = useCallback(() => {
-    setFilter((prev) => ({ ...prev, fields: {}, tags: [], ranges: {} }));
-  }, []);
+  // 条件チップのタグ名 (tagKey → 表示名)
+  const tagNames = useMemo(
+    () => new Map(freeTagCounts.map((t) => [t.key, t.tag])),
+    [freeTagCounts],
+  );
+  const timelineConditions = useMemo(
+    () => filterConditions(filter, defs, tagNames, { timeline: true }),
+    [filter, defs, tagNames],
+  );
+  // タイムラインが 0 件のとき、外すと件数が戻る条件
+  const timelineSuggestions = useMemo(
+    () =>
+      orderedPosts.length > 0 && visiblePosts.length === 0
+        ? relaxSuggestions(orderedPosts, defs, filter, tagNames, { timeline: true })
+        : [],
+    [orderedPosts, visiblePosts.length, defs, filter, tagNames],
+  );
+  // タイムラインで絞れるものがあるか (項目・タグ・範囲のどれかが 1 件以上)
+  const canFilterTimeline = useMemo(
+    () =>
+      freeTagCounts.length > 0 ||
+      fieldFilterGroups(posts, defs, filter.fields, filter.tags, filter.ranges)
+        .length > 0 ||
+      rangeFilterRows(posts, defs, filter.fields, filter.tags, filter.ranges)
+        .length > 0,
+    [posts, defs, filter.fields, filter.tags, filter.ranges, freeTagCounts],
+  );
+  // 記録帳の件数 (絞り込みシートの「N 件を表示」)。一覧と同じく検索語の反映は遅らせる
+  const deferredQuery = useDeferredValue(filter.query);
+  const logMatchedCount = useMemo(
+    () =>
+      applyRecordFilter(posts, defs, {
+        fields: filter.fields,
+        tags: filter.tags,
+        ranges: filter.ranges,
+        unrecorded: filter.unrecorded,
+        query: deferredQuery,
+      }).length,
+    [
+      posts,
+      defs,
+      filter.fields,
+      filter.tags,
+      filter.ranges,
+      filter.unrecorded,
+      deferredQuery,
+    ],
+  );
+  const unrecordedCount = useMemo(
+    () => countUnrecorded(posts, defs),
+    [posts, defs],
+  );
 
   // 記録帳の行から、タイムラインのその投稿へ移る。
   // 検索語・未記録はタイムラインに効かないので残す。項目・タグ・範囲の条件でその投稿が
@@ -1028,6 +1088,25 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
     dismissModal(resetModal);
   }, [dismissModal, resetModal]);
 
+  // 絞り込みシートを「N 件を表示」で閉じたら、閉じた行 (結果の先頭) を表示切り替えの直下まで送る。
+  // 背景・ESC・戻るで閉じたときは動かさない。スクロールはシートが外れて body のスクロールが戻ってから
+  const scrollToResultsRef = useRef(false);
+  const showFilterResults = useCallback(() => {
+    scrollToResultsRef.current = true;
+    closeModal();
+  }, [closeModal]);
+  useEffect(() => {
+    if (modal !== null || !scrollToResultsRef.current) return;
+    scrollToResultsRef.current = false;
+    const id = requestAnimationFrame(() => {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      document
+        .querySelector("[data-filter-summary]")
+        ?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [modal]);
+
   const onModalSubmitted = useCallback(() => {
     dismissModal(() => {
       resetModal();
@@ -1094,6 +1173,12 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
   // posts は多くて数百件なので毎 render 数えても問題ない。
   const multiAuthor =
     new Set(posts.map((p) => parseAtUri(p.uri).repo)).size > 1;
+  // 記録項目の編集への導線。終了したスレッドは項目を変えられないので出さない
+  const showEditFields = isOwner && !thread.endedAt;
+  const fieldsEditText = fieldsEditLabel(
+    defs.length,
+    (thread.tagGroups?.length ?? 0) > 0,
+  );
 
   return (
     <div>
@@ -1343,6 +1428,8 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
                 thread={thread}
                 filter={filter}
                 onFilterChange={setFilter}
+                onOpenFilter={() => setModal("filter")}
+                tagNames={tagNames}
                 onOpenPost={scrollToPost}
                 sortOrder={logSortOrder}
                 onSortOrderChange={setLogSortOrder}
@@ -1376,36 +1463,41 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
           />
         )}
 
-        <FieldFilterBar
-          posts={posts}
-          defs={defs}
-          selection={filter.fields}
-          tagKeys={filter.tags}
-          ranges={filter.ranges}
-          onToggleOption={toggleFieldSelection}
-          onToggleTag={toggleTagKey}
-          onRangeChange={setRange}
-          onClear={clearFilter}
-          matchedCount={visiblePosts.length}
-          canEdit={isOwner}
-          onEditFields={() => setModal("thread-edit-fields")}
-          ended={Boolean(thread.endedAt)}
-          hasLegacyTagGroups={(thread.tagGroups?.length ?? 0) > 0}
-          tagGroups={thread.tagGroups}
-        />
+        {canFilterTimeline ? (
+          <FilterSummaryRow
+            conditions={timelineConditions}
+            matchedCount={visiblePosts.length}
+            totalCount={posts.length}
+            onOpen={() => setModal("filter")}
+            onRemove={removeFilterCondition}
+            onClear={clearFilter}
+            className="mb-8"
+          />
+        ) : (
+          // 絞るものが無くても、所有者には記録項目の編集への入口を残す (#129)。
+          // 投稿 0 件のときは空状態の側が入口を出すので重ねない
+          showEditFields &&
+          posts.length > 0 && (
+            <div className="mb-8 text-right">
+              <button
+                type="button"
+                onClick={() => setModal("thread-edit-fields")}
+                className="-mr-2 inline-flex min-h-ctl-md items-center px-2 text-ctl-sm font-medium text-indigo-300 transition hover:text-indigo-200"
+              >
+                {fieldsEditText}
+              </button>
+            </div>
+          )
+        )}
 
         {posts.length > 0 && visiblePosts.length === 0 && (
-          <div className="py-16 text-center">
-            <p className="text-white/30">
-              条件に合うチェックポイントはありません
-            </p>
-            <button
-              onClick={clearFilter}
-              className="mt-3 text-sm text-indigo-400 hover:underline"
-            >
-              絞り込みを解除
-            </button>
-          </div>
+          <FilterEmptyState
+            message="条件に合うチェックポイントはありません"
+            totalCount={posts.length}
+            suggestions={timelineSuggestions}
+            onRelax={removeFilterCondition}
+            onClear={clearFilter}
+          />
         )}
 
         {groupPostsByDay(visiblePosts).flatMap((group, idx, all) => {
@@ -1571,7 +1663,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
             }`}
           />
           <div
-            className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-3"
+            className="fixed bottom-fab-inset right-fab-inset z-40 flex flex-col items-end gap-3"
             style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
           >
             {/* Speed dial items */}
@@ -1619,7 +1711,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
               onClick={() => setFabOpen((v) => !v)}
               aria-label={fabOpen ? "閉じる" : "追加メニューを開く"}
               aria-expanded={fabOpen}
-              className="flex size-14 items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-xl shadow-indigo-900/40 ring-1 ring-white/15 transition hover:brightness-110 active:scale-95"
+              className="flex size-fab items-center justify-center rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-xl shadow-indigo-900/40 ring-1 ring-white/15 transition hover:brightness-110 active:scale-95"
             >
               <PlusIcon
                 className={`size-6 transition-transform duration-200 ${
@@ -1646,7 +1738,8 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
         modal !== "thread-edit" &&
         modal !== "thread-edit-fields" &&
         modal !== "checkpoint-post" &&
-        modal !== "checkpoint-edit" && (
+        modal !== "checkpoint-edit" &&
+        modal !== "filter" && (
         <Modal
           open
           onClose={
@@ -1725,6 +1818,25 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
           }}
         />
       )}
+
+      {/* 絞り込みシート (タイムライン・記録帳で共通)。履歴は modal が持つ */}
+      <FilterSheet
+        open={modal === "filter"}
+        onClose={closeModal}
+        onShowResults={showFilterResults}
+        mode={view === "timeline" ? "timeline" : "log"}
+        posts={posts}
+        defs={defs}
+        filter={filter}
+        onFilterChange={setFilter}
+        matchedCount={view === "timeline" ? visiblePosts.length : logMatchedCount}
+        tagGroups={thread.tagGroups}
+        unrecordedCount={unrecordedCount}
+        editLabel={fieldsEditText}
+        onEditFields={
+          showEditFields ? () => setModal("thread-edit-fields") : undefined
+        }
+      />
 
       {/* Bluesky インポートは header / footer 固定の Scrollable Modal を
           自前で持つため、共通 Modal ラッパーの外側で描画する。 */}

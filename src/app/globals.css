@@ -62,6 +62,10 @@
   /* モーダルとシートの面 */
   --color-panel: var(--color-surface-800);
 
+  /* 右下の新規投稿ボタン (FAB) の大きさと画面端からの距離 */
+  --spacing-fab: 3.5rem;
+  --spacing-fab-inset: 1.5rem;
+
   /* 下から出るシート（bottom-sheet.tsx）。開くときだけ動かす */
   --animate-sheet-in: sheet-in 240ms cubic-bezier(0.32, 0.72, 0, 1);
   @keyframes sheet-in {
