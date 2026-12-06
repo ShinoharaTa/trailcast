@@ -56,6 +56,7 @@ import {
   type FieldSelection,
 } from "@/lib/fields";
 import { parseLocation } from "@/lib/location";
+import { availablePeriods } from "@/lib/period";
 import { countOptionUsage } from "@/lib/option-picker";
 import {
   AVAILABLE_THREAD_VIEWS,
@@ -557,8 +558,11 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
   const optionUsage = useMemo(() => countOptionUsage(posts, defs), [posts, defs]);
 
   // 絞り込み。select 項目 (項目内 OR / 項目間 AND) と自由タグ (AND) を AND で重ねる。
-  // タグは比較用の tagKey で保持する。検索語・未記録は記録帳だけで効く (タイムラインは見ない)
+  // タグは比較用の tagKey で保持する。期間・検索語・未記録は記録帳・ふりかえりだけで効く
+  // (タイムラインは見ない)
   const [filter, setFilter] = useState<RecordFilter>(EMPTY_RECORD_FILTER);
+  // 期間の基準時刻。開いている間に「直近」の範囲がずれないよう、マウント時に固定する
+  const [now] = useState(() => new Date());
 
   // 表示 (タイムライン / 記録帳 / ふりかえり)。初期値はスレッドの defaultView。
   // refresh() で thread が入れ替わっても上書きしないよう、初期化したスレッドの uri を持つ。
@@ -662,21 +666,29 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
   const deferredQuery = useDeferredValue(filter.query);
   const logMatchedCount = useMemo(
     () =>
-      applyRecordFilter(posts, defs, {
-        fields: filter.fields,
-        tags: filter.tags,
-        ranges: filter.ranges,
-        unrecorded: filter.unrecorded,
-        query: deferredQuery,
-      }).length,
+      applyRecordFilter(
+        posts,
+        defs,
+        {
+          fields: filter.fields,
+          tags: filter.tags,
+          ranges: filter.ranges,
+          period: filter.period,
+          unrecorded: filter.unrecorded,
+          query: deferredQuery,
+        },
+        { now },
+      ).length,
     [
       posts,
       defs,
       filter.fields,
       filter.tags,
       filter.ranges,
+      filter.period,
       filter.unrecorded,
       deferredQuery,
+      now,
     ],
   );
   const unrecordedCount = useMemo(
@@ -685,7 +697,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
   );
 
   // 記録帳の行から、タイムラインのその投稿へ移る。
-  // 検索語・未記録はタイムラインに効かないので残す。項目・タグ・範囲の条件でその投稿が
+  // 期間・検索語・未記録はタイムラインに効かないので残す。項目・タグ・範囲の条件でその投稿が
   // 隠れるときだけ、項目・タグ・範囲の絞り込みを外す
   const scrollToPost = useCallback(
     (uri: string) => {
@@ -710,7 +722,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
   );
 
   // ふりかえりの分布から、その選択肢だけで絞った記録帳へ移る。
-  // 絞り込みは置き換える (検索語・未記録も外す)。期間は記録帳に無いので持ち越さない
+  // 絞り込みは置き換える (期間・検索語・未記録も外す)
   const jumpToLog = useCallback((next: { fields: FieldSelection }) => {
     setFilter({ ...EMPTY_RECORD_FILTER, fields: next.fields });
     setView("log");
@@ -728,19 +740,25 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
   }, [freeTagCounts]);
   // 項目の選択も同じ理由で、定義・投稿から消えた選択肢を落とす。
   // 範囲は非表示・削除した項目の入力を落とす。
-  // 項目が無くなったら未記録 (項目に値が無い投稿) の絞り込みも意味を失うので外す
+  // 項目が無くなったら未記録 (項目に値が無い投稿) の絞り込みも意味を失うので外す。
+  // 期間は選んでいた年の投稿が無くなったら全期間に戻す
   useEffect(() => {
+    const periods = availablePeriods(posts, now);
     setFilter((prev) => {
       const next = pruneFieldSelection(prev.fields, defs, posts);
       const ranges = pruneRangeSelection(prev.ranges, defs);
       const unrecorded = defs.length === 0 ? false : prev.unrecorded;
+      const period = periods.some((p) => p.key === prev.period)
+        ? prev.period
+        : "all";
       return next === prev.fields &&
         ranges === prev.ranges &&
-        unrecorded === prev.unrecorded
+        unrecorded === prev.unrecorded &&
+        period === prev.period
         ? prev
-        : { ...prev, fields: next, ranges, unrecorded };
+        : { ...prev, fields: next, ranges, unrecorded, period };
     });
-  }, [posts, defs]);
+  }, [posts, defs, now]);
 
   const [loading, setLoading] = useState(true);
   const [, setDeleting] = useState(false);
@@ -1428,6 +1446,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
                 thread={thread}
                 filter={filter}
                 onFilterChange={setFilter}
+                now={now}
                 onOpenFilter={() => setModal("filter")}
                 tagNames={tagNames}
                 onOpenPost={scrollToPost}
@@ -1445,6 +1464,11 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
               <RecordReview
                 posts={posts}
                 thread={thread}
+                filter={filter}
+                onFilterChange={setFilter}
+                now={now}
+                onOpenFilter={() => setModal("filter")}
+                tagNames={tagNames}
                 onJumpToLog={jumpToLog}
               />
             )}
@@ -1828,6 +1852,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
         posts={posts}
         defs={defs}
         filter={filter}
+        now={now}
         onFilterChange={setFilter}
         matchedCount={view === "timeline" ? visiblePosts.length : logMatchedCount}
         tagGroups={thread.tagGroups}

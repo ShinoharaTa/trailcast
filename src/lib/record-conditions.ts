@@ -12,13 +12,20 @@ import {
   EMPTY_RECORD_FILTER,
   applyRecordFilter,
   parseQuery,
+  type FilterOpts,
   type PostLike,
   type RecordFilter,
 } from "@/lib/record";
+import {
+  availablePeriods,
+  periodLabel,
+  type PeriodKey,
+} from "@/lib/period";
 import type { FieldDef } from "@/lib/types";
 
 export type FilterConditionKind =
   | "query"
+  | "period"
   | "option"
   | "range"
   | "tag"
@@ -35,24 +42,34 @@ export interface FilterCondition {
   fieldId?: string;
   optionId?: string;
   tagKey?: string;
+  period?: PeriodKey;
 }
 
 /**
- * いまの条件を並べる。順は 検索語 → 項目 (定義順、選択肢は定義順、未設定は最後)
+ * いまの条件を並べる。順は 検索語 → 期間 → 項目 (定義順、選択肢は定義順、未設定は最後)
  * → 範囲 (定義順) → タグ (filter の順) → 未記録。
- * 範囲は「人数 5人〜」「人数 〜5人」「人数 3〜5人」。
- * timeline なら検索語と未記録は出さない (タイムラインでは効かないため)。
+ * 範囲は「人数 5人〜」「人数 〜5人」「人数 3〜5人」。期間は「期間 2026年」。
+ * timeline なら検索語・期間・未記録は出さない (タイムラインでは効かないため)。
  * 定義に無い項目は出さない。定義に無い選択肢 id は id を名前にする
  */
 export function filterConditions(
   filter: RecordFilter,
   defs: FieldDef[],
   tagNames: ReadonlyMap<string, string>,
-  opts?: { timeline?: boolean },
+  opts?: FilterOpts,
 ): FilterCondition[] {
   const out: FilterCondition[] = [];
   if (!opts?.timeline && parseQuery(filter.query).length > 0) {
     out.push({ key: "query", kind: "query", label: `“${filter.query.trim()}”` });
+  }
+  if (!opts?.timeline && filter.period !== "all") {
+    out.push({
+      key: "period",
+      kind: "period",
+      label: `期間 ${periodLabel(filter.period)}`,
+      fieldLabel: "期間",
+      period: filter.period,
+    });
   }
 
   for (const def of defs) {
@@ -121,6 +138,8 @@ export function removeCondition(
   switch (c.kind) {
     case "query":
       return { ...filter, query: "" };
+    case "period":
+      return { ...filter, period: "all" };
     case "option":
       if (c.fieldId === undefined || c.optionId === undefined) return filter;
       if (!(filter.fields[c.fieldId] ?? []).includes(c.optionId)) return filter;
@@ -146,12 +165,12 @@ export function removeCondition(
 }
 
 /**
- * 条件をすべて外す。記録帳は EMPTY_RECORD_FILTER。
- * タイムラインは項目・タグ・範囲だけ空にする (検索語・未記録は記録帳の条件なので残す)
+ * 条件をすべて外す。記録帳は EMPTY_RECORD_FILTER (期間も外れる)。
+ * タイムラインは項目・タグ・範囲だけ空にする (期間・検索語・未記録は記録帳の条件なので残す)
  */
 export function clearConditions(
   filter: RecordFilter,
-  opts?: { timeline?: boolean },
+  opts?: FilterOpts,
 ): RecordFilter {
   if (!opts?.timeline) return EMPTY_RECORD_FILTER;
   return { ...filter, fields: {}, tags: [], ranges: {} };
@@ -166,7 +185,7 @@ export function relaxSuggestions<T extends PostLike>(
   defs: FieldDef[],
   filter: RecordFilter,
   tagNames: ReadonlyMap<string, string>,
-  opts?: { timeline?: boolean },
+  opts?: FilterOpts,
   limit = 2,
 ): { condition: FilterCondition; count: number }[] {
   return filterConditions(filter, defs, tagNames, opts)
@@ -178,6 +197,35 @@ export function relaxSuggestions<T extends PostLike>(
     .filter((s) => s.count > 0)
     .sort((a, b) => b.count - a.count)
     .slice(0, limit);
+}
+
+export interface PeriodChip {
+  key: PeriodKey;
+  label: string;
+  count: number;
+  active: boolean;
+}
+
+/**
+ * 絞り込みシートの期間のチップ。availablePeriods から all を除いた並び
+ * (直近3か月 → 直近1年 → 年の新しい順)。
+ * count は期間以外の条件を当てた上での、その期間の件数
+ */
+export function periodChips<T extends PostLike>(
+  posts: T[],
+  defs: FieldDef[],
+  filter: RecordFilter,
+  now: Date,
+): PeriodChip[] {
+  return availablePeriods(posts, now)
+    .filter((p) => p.key !== "all")
+    .map((p) => ({
+      key: p.key,
+      label: p.label,
+      count: applyRecordFilter(posts, defs, { ...filter, period: p.key }, { now })
+        .length,
+      active: filter.period === p.key,
+    }));
 }
 
 /**

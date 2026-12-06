@@ -65,7 +65,7 @@ function editLabel(
  * 記録帳パネル。仕様は docs/record-mode.md §5.3。
  *
  * - 絞り込み (項目・範囲・自由タグ) はタイムラインと同じ filter を共有する
- * - 検索語と未記録は記録帳だけで効く
+ * - 期間・検索語・未記録は記録帳・ふりかえりだけで効く
  * - 絞り込みは閉じた 1 行だけを出し、条件はシート (親が持つ FilterSheet) で選ぶ
  * - 行の日付・タイトルを押すとタイムラインのその投稿へ移る
  * - 自分の投稿の行には編集ボタンを出し、記録帳のまま編集を開く (削除はタイムラインで行う)
@@ -76,6 +76,7 @@ export function RecordLog({
   thread,
   filter,
   onFilterChange,
+  now,
   onOpenFilter,
   tagNames,
   onOpenPost,
@@ -93,6 +94,8 @@ export function RecordLog({
   thread: ThreadWithMeta;
   filter: RecordFilter;
   onFilterChange: Dispatch<SetStateAction<RecordFilter>>;
+  /** 期間の基準時刻 (親で 1 度だけ作ったもの) */
+  now: Date;
   /** 絞り込みシートを開く */
   onOpenFilter: () => void;
   /** tagKey → 表示名 (条件チップの名前) */
@@ -117,13 +120,19 @@ export function RecordLog({
   const rows = useMemo(
     () =>
       sortByCheckpoint(
-        applyRecordFilter(posts, defs, {
-          fields: filter.fields,
-          tags: filter.tags,
-          ranges: filter.ranges,
-          unrecorded: filter.unrecorded,
-          query: deferredQuery,
-        }),
+        applyRecordFilter(
+          posts,
+          defs,
+          {
+            fields: filter.fields,
+            tags: filter.tags,
+            ranges: filter.ranges,
+            period: filter.period,
+            unrecorded: filter.unrecorded,
+            query: deferredQuery,
+          },
+          { now },
+        ),
         sortOrder,
       ),
     [
@@ -132,8 +141,10 @@ export function RecordLog({
       filter.fields,
       filter.tags,
       filter.ranges,
+      filter.period,
       filter.unrecorded,
       deferredQuery,
+      now,
       sortOrder,
     ],
   );
@@ -143,15 +154,15 @@ export function RecordLog({
     [filter, deferredQuery],
   );
   const conditions = useMemo(
-    () => filterConditions(deferredFilter, defs, tagNames),
-    [deferredFilter, defs, tagNames],
+    () => filterConditions(deferredFilter, defs, tagNames, { now }),
+    [deferredFilter, defs, tagNames, now],
   );
   const suggestions = useMemo(
     () =>
       rows.length === 0 && posts.length > 0
-        ? relaxSuggestions(posts, defs, deferredFilter, tagNames)
+        ? relaxSuggestions(posts, defs, deferredFilter, tagNames, { now })
         : [],
-    [rows.length, posts, defs, deferredFilter, tagNames],
+    [rows.length, posts, defs, deferredFilter, tagNames, now],
   );
 
   const toggleOption = (fieldId: string, optionId: string) =>

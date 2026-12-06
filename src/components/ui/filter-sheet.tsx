@@ -25,7 +25,12 @@ import {
   type RangeFilterRow,
 } from "@/lib/fields";
 import { isRecordFilterActive, type RecordFilter } from "@/lib/record";
-import { clearConditions, foldFilterChips } from "@/lib/record-conditions";
+import { filterByPeriod, type PeriodKey } from "@/lib/period";
+import {
+  clearConditions,
+  foldFilterChips,
+  periodChips,
+} from "@/lib/record-conditions";
 import { BottomSheet } from "@/components/ui/bottom-sheet";
 import { Chip } from "@/components/ui/chip";
 import { CloseIcon, SearchIcon } from "@/components/ui/icons";
@@ -50,10 +55,15 @@ export interface FilterSheetProps {
   onShowResults?: () => void;
   /** timeline は検索語と「整理」を出さない */
   mode: "timeline" | "log";
-  /** 絞り込み前の全投稿。チップの件数はこちらを基準に数える */
+  /**
+   * 絞り込み前の全投稿。チップの件数はこちらを基準に数える
+   * (log では期間を当てた投稿を基準にする)
+   */
   posts: PostWithMeta[];
   defs: FieldDef[];
   filter: RecordFilter;
+  /** 期間の基準時刻 (親で 1 度だけ作ったもの) */
+  now: Date;
   /** 範囲の解除は下限・上限を続けて更新するので、関数での更新も受ける */
   onFilterChange: Dispatch<SetStateAction<RecordFilter>>;
   /** いまの条件での件数 (「N 件を表示」) */
@@ -71,6 +81,7 @@ export interface FilterSheetProps {
  * 絞り込みシート (記録帳・タイムライン)。仕様は docs/record-mode.md §4.3。
  *
  * - 条件は選ぶたびにその場で反映する。「N 件を表示」は閉じるだけ
+ * - 期間は log だけ。1 つだけ選べ、選択中を押すと外れる
  * - select 項目は項目内 OR / 項目間 AND、number 項目は範囲、自由タグは AND
  * - チップの件数は「その項目以外の条件を当てた上での該当数」(ファセット方式)
  * - 選択肢が OPTION_PICKER_THRESHOLD を超える項目は上位 5 個＋選択中だけ並べ、
@@ -118,9 +129,10 @@ const groupClass = "border-t border-line-subtle py-4 first:border-t-0 first:pt-1
 
 function FilterSheetBody({
   mode,
-  posts,
+  posts: allPosts,
   defs,
   filter,
+  now,
   onFilterChange,
   matchedCount,
   tagGroups,
@@ -142,7 +154,19 @@ function FilterSheetBody({
       return next;
     });
 
-  const { fields: selection, tags: tagKeys, ranges } = filter;
+  const { fields: selection, tags: tagKeys, ranges, period } = filter;
+  // 記録では項目・タグ・範囲のチップの件数を、期間を当てた投稿で数える
+  const posts = useMemo(
+    () => (mode === "log" ? filterByPeriod(allPosts, period, now) : allPosts),
+    [mode, allPosts, period, now],
+  );
+  const periods = useMemo(
+    () =>
+      mode === "log" && allPosts.length > 0
+        ? periodChips(allPosts, defs, filter, now)
+        : [],
+    [mode, allPosts, defs, filter, now],
+  );
   const groups = useMemo(
     () => fieldFilterGroups(posts, defs, selection, tagKeys, ranges),
     [posts, defs, selection, tagKeys, ranges],
@@ -177,6 +201,11 @@ function FilterSheetBody({
       tags: prev.tags.includes(key)
         ? prev.tags.filter((k) => k !== key)
         : [...prev.tags, key],
+    }));
+  const togglePeriod = (key: PeriodKey) =>
+    onFilterChange((prev) => ({
+      ...prev,
+      period: prev.period === key ? "all" : key,
     }));
   const setRange = (fieldId: string, bound: "min" | "max", raw: string) =>
     onFilterChange((prev) => ({
@@ -386,6 +415,26 @@ function FilterSheetBody({
       )}
 
       <div>
+        {periods.length > 0 && (
+          <section aria-labelledby={`${idPrefix}-period`} className={groupClass}>
+            <h3 id={`${idPrefix}-period`} className={`mb-ctl-gap ${fieldLabelClass}`}>
+              期間
+            </h3>
+            <div className="flex flex-wrap gap-ctl-gap">
+              {periods.map((p) => (
+                <Chip
+                  key={p.key}
+                  onClick={() => togglePeriod(p.key)}
+                  disabled={!p.active && p.count === 0}
+                  selected={p.active}
+                  count={p.count}
+                >
+                  {p.label}
+                </Chip>
+              ))}
+            </div>
+          </section>
+        )}
         {groups.map(renderGroup)}
         {rows.map(renderRangeRow)}
         {tagSections.length > 0 && (
