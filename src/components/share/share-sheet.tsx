@@ -12,6 +12,7 @@ import {
   ThreadsIcon,
   XIcon,
 } from "@/components/ui/icons";
+import { fieldLabelClass } from "@/components/ui/ui-classes";
 
 /**
  * 共有シート。スレッドでもプロフィールでも同じ体験にしたいので、
@@ -251,16 +252,16 @@ export function ShareSheet({ heading, url, title, preview }: ShareSheetProps) {
 
         {/* 共有 URL */}
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-white/50">
+          <label className={`mb-1.5 block ${fieldLabelClass}`}>
             共有リンク
           </label>
-          <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 p-1">
-            <span className="flex-1 truncate px-3 text-xs text-white/50">
+          <div className="flex items-center gap-2 rounded-ctl border border-line bg-fill p-1">
+            <span className="flex-1 truncate px-3 text-ctl-sm text-white/50">
               {url}
             </span>
             <button
               onClick={handleCopy}
-              className="shrink-0 rounded-lg bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-400"
+              className="tap-target h-ctl-sm shrink-0 rounded-ctl bg-indigo-500 px-3.5 text-ctl-sm font-semibold text-white transition hover:bg-indigo-400"
             >
               {copied ? "コピーしました" : "コピー"}
             </button>
@@ -270,7 +271,7 @@ export function ShareSheet({ heading, url, title, preview }: ShareSheetProps) {
         {/* プレビュー */}
         {preview && (
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-white/50">
+            <label className={`mb-1.5 block ${fieldLabelClass}`}>
               プレビュー
             </label>
             {preview}

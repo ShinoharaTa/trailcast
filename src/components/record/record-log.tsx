@@ -30,7 +30,9 @@ import {
 import { FieldFilterBar } from "@/components/ui/field-filter-bar";
 import { EmptyPostsState } from "@/components/ui/fields-entry";
 import { PostFieldValues, PostTags } from "@/components/ui/post-field-values";
-import { EditIcon } from "@/components/ui/icons";
+import { EditIcon, SearchIcon } from "@/components/ui/icons";
+import { Chip } from "@/components/ui/chip";
+import { iconButtonClass, searchBoxClass } from "@/components/ui/ui-classes";
 
 /** thread.fields が無いときの defs。毎 render で新しい配列を作らず参照を固定する */
 const NO_FIELDS: FieldDef[] = [];
@@ -174,18 +176,8 @@ export function RecordLog({
   return (
     <div>
       <div className="mb-4 space-y-3">
-        <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 focus-within:border-indigo-400/50">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            className="size-3.5 shrink-0 text-white/30"
-            aria-hidden
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
+        <label className={searchBoxClass}>
+          <SearchIcon className="size-icon-sm shrink-0 text-white/30" aria-hidden />
           <input
             type="search"
             inputMode="search"
@@ -193,7 +185,7 @@ export function RecordLog({
             onChange={(e) => update({ query: e.target.value })}
             placeholder="本文・タグ・項目で探す"
             aria-label="記録を検索"
-            className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-white outline-none placeholder:text-white/30 md:text-sm"
+            className="min-w-0 flex-1 bg-transparent text-input text-white outline-none placeholder:text-white/30"
           />
         </label>
 
@@ -218,51 +210,33 @@ export function RecordLog({
 
         {(showUnrecorded || showMigrate) && (
           <div className="px-1">
-            <div className="mb-1.5 text-[11px] font-medium text-white/40">
+            <div className="mb-1.5 text-meta font-medium text-white/40">
               整理
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-ctl-gap">
               {showUnrecorded && (
-                <button
-                  type="button"
+                <Chip
+                  variant="amber"
+                  selected={filter.unrecorded}
+                  count={unrecordedCount}
                   onClick={() => update({ unrecorded: !filter.unrecorded })}
-                  aria-pressed={filter.unrecorded}
-                  className={`flex items-center gap-1.5 rounded-full border border-dashed px-3.5 py-2 text-sm font-medium transition md:px-3 md:py-1 md:text-xs ${
-                    filter.unrecorded
-                      ? "border-amber-400 bg-amber-400 text-amber-950"
-                      : "border-amber-400/40 text-amber-300 hover:bg-amber-400/10"
-                  }`}
                 >
                   未記録
-                  <span
-                    className={`tabular-nums ${
-                      filter.unrecorded ? "text-amber-950/70" : "text-amber-300/60"
-                    }`}
-                  >
-                    {unrecordedCount}
-                  </span>
-                </button>
+                </Chip>
               )}
               {showMigrate && (
-                <button
-                  type="button"
-                  onClick={onOpenMigrate}
-                  className="flex items-center gap-1.5 rounded-full border border-dashed border-indigo-400/40 px-3.5 py-2 text-sm font-medium text-indigo-300 transition hover:bg-indigo-500/10 md:px-3 md:py-1 md:text-xs"
-                >
+                <Chip variant="dashed" count={migrateCount} onClick={onOpenMigrate}>
                   タグを記録項目に書き換え
-                  <span className="tabular-nums text-indigo-300/60">
-                    {migrateCount}
-                  </span>
-                </button>
+                </Chip>
               )}
             </div>
           </div>
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-b border-white/10 px-0.5 py-1.5 text-xs text-white/40">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-0.5 text-ctl-sm text-white/40">
         <span>
-          <span className="font-mono text-sm font-bold tabular-nums text-white">
+          <span className="font-mono text-ctl font-bold tabular-nums text-white">
             {rows.length}
           </span>{" "}
           件
@@ -273,7 +247,7 @@ export function RecordLog({
             onClick={() =>
               onSortOrderChange((o) => (o === "desc" ? "asc" : "desc"))
             }
-            className="inline-flex min-h-11 items-center justify-center rounded px-3 text-indigo-300 transition hover:text-indigo-200 md:min-h-0 md:px-1"
+            className="inline-flex min-h-ctl-md items-center justify-center rounded-ctl px-3 text-indigo-300 transition hover:text-indigo-200"
           >
             {sortOrder === "desc" ? "新しい順" : "古い順"} ↕
           </button>
@@ -281,7 +255,7 @@ export function RecordLog({
             <button
               type="button"
               onClick={clearAll}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded px-3 text-indigo-300 transition hover:text-indigo-200 md:min-h-0 md:min-w-0 md:px-1"
+              className="inline-flex min-h-ctl-md min-w-ctl-md items-center justify-center rounded-ctl px-3 text-indigo-300 transition hover:text-indigo-200"
             >
               クリア
             </button>
@@ -295,7 +269,7 @@ export function RecordLog({
           <button
             type="button"
             onClick={clearAll}
-            className="mt-3 text-sm text-indigo-400 hover:underline"
+            className="mt-1 inline-flex min-h-ctl-md items-center px-3 text-ctl text-indigo-400 hover:underline"
           >
             クリア
           </button>
@@ -310,18 +284,18 @@ export function RecordLog({
             return (
               <li
                 key={post.uri}
-                className="grid grid-cols-[62px_1fr] gap-x-3 border-b border-white/5 px-0.5 py-3"
+                className="grid grid-cols-[62px_1fr] gap-x-3 border-b border-line-subtle px-0.5 py-3"
               >
                 <button
                   type="button"
                   onClick={() => onOpenPost(post.uri)}
                   title="タイムラインで見る"
-                  className="self-start text-left font-mono text-xs leading-snug text-white/50 transition hover:text-white/80"
+                  className="self-start text-left font-mono text-ctl-sm text-white/50 transition hover:text-white/80"
                 >
                   {date ? (
                     <>
                       {date.md}
-                      <span className="block text-[10px] text-white/30">
+                      <span className="block text-meta text-white/30">
                         {date.year}
                       </span>
                     </>
@@ -334,24 +308,24 @@ export function RecordLog({
                     <button
                       type="button"
                       onClick={() => onOpenPost(post.uri)}
-                      className="block min-w-0 flex-1 truncate text-left text-sm font-semibold text-white/90 transition hover:text-white"
+                      className="block min-w-0 flex-1 truncate text-left text-ctl font-semibold text-white/90 transition hover:text-white"
                     >
                       {title}
                     </button>
                     {onEditPost && canManagePost?.(post) && (
-                      // md 未満はタップ領域 44px。負の margin で行の高さは変えない (md 以上も 2px はみ出す分を吸収)
+                      // タップ領域 40px。負の margin で行の高さ (タイトル 1 行の 20px) は変えない
                       <button
                         type="button"
                         onClick={() => onEditPost(post)}
                         aria-label={editLabel(post, title, date)}
-                        className="-my-3 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2 py-1 text-white/40 transition hover:bg-white/5 hover:text-white/80 md:-my-0.5 md:min-h-0 md:min-w-0"
+                        className={`-my-2.5 ${iconButtonClass} text-white/40 hover:bg-white/5 hover:text-white/80`}
                       >
-                        <EditIcon className="size-3.5" />
+                        <EditIcon className="size-icon-sm" />
                       </button>
                     )}
                   </div>
                   {note && (
-                    <p className="mt-0.5 line-clamp-2 whitespace-pre-line text-xs text-white/40">
+                    <p className="mt-0.5 line-clamp-2 whitespace-pre-line text-ctl-sm text-white/40">
                       {note}
                     </p>
                   )}
@@ -369,12 +343,12 @@ export function RecordLog({
                     className="mt-2"
                   />
                   {(photos > 0 || unrecorded) && (
-                    <div className="mt-1.5 flex items-center gap-2 text-[11px]">
+                    <div className="mt-1.5 flex items-center gap-2 text-meta">
                       {photos > 0 && (
                         <span className="text-white/40">写真 {photos}</span>
                       )}
                       {unrecorded && (
-                        <span className="text-[10.5px] text-amber-300">
+                        <span className="text-amber-300">
                           未記録
                         </span>
                       )}

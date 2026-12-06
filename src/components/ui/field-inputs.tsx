@@ -13,11 +13,12 @@ import {
 import { MAX_TAG_LENGTH, normalizeTag } from "@/lib/tags";
 import { formatDuration, parseDurationInput } from "@/lib/fields-format";
 import type { FieldDef, FieldValue } from "@/lib/types";
-
-/** 縦 padding 以外。選択肢追加欄は py を詰めるので分けておく */
-const inputBaseClass =
-  "rounded-lg border border-white/10 bg-white/5 px-3 text-base text-white placeholder-white/20 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20 disabled:opacity-50 md:text-sm";
-const inputClass = `py-2 ${inputBaseClass}`;
+import {
+  fieldLabelClass,
+  hintClass,
+  inputBaseClass,
+  inputClass,
+} from "@/components/ui/ui-classes";
 
 export interface FieldInputsProps {
   /** 入力させる項目 (archived は渡す前に除外する) */
@@ -172,7 +173,7 @@ export function FieldInputs({
         const current = valueOf(def.id);
         return (
           <div key={def.id}>
-            <label className="mb-1.5 block text-xs font-medium text-white/50">
+            <label className={`mb-1.5 block ${fieldLabelClass}`}>
               {def.label}
             </label>
 
@@ -319,18 +320,18 @@ export function FieldInputs({
                         className={`w-32 ${inputClass}`}
                       />
                       {def.unit && (
-                        <span className="text-sm text-white/50">
+                        <span className="text-ctl text-white/50">
                           {def.unit}
                         </span>
                       )}
                     </div>
                     {invalid ? (
-                      <p className="mt-1 text-[11px] text-red-400">
+                      <p className={`mt-1 ${hintClass} text-red-400`}>
                         数字で入力してください
                       </p>
                     ) : (
                       tooLong && (
-                        <p className="mt-1 text-[11px] text-red-400">
+                        <p className={`mt-1 ${hintClass} text-red-400`}>
                           {MAX_NUMBER_VALUE_LENGTH} 文字以内で入力してください
                         </p>
                       )
@@ -356,7 +357,7 @@ export function FieldInputs({
                       className={`w-40 ${inputClass}`}
                     />
                     {invalid && (
-                      <p className="mt-1 text-[11px] text-red-400">
+                      <p className={`mt-1 ${hintClass} text-red-400`}>
                         時間の形式で入力してください（例: 1:23:45、83分）
                       </p>
                     )}

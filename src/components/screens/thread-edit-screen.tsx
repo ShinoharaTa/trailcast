@@ -33,6 +33,10 @@ function formatEndedAt(iso: string): string {
 import { useBlobUrl } from "@/components/ui/blob-image";
 import { TagInput } from "@/components/ui/tag-input";
 import {
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "@/components/ui/ui-classes";
+import {
   MAX_TAG_GROUPS,
   MAX_TAG_LENGTH,
   MAX_TAG_GROUP_LABEL_LENGTH,
@@ -598,7 +602,7 @@ function ThreadEditForm({
           type="button"
           onClick={requestClose}
           disabled={submitting}
-          className="flex-1 rounded-xl border border-white/10 bg-white/5 min-h-11 py-2 text-sm md:py-3 font-medium text-white/80 transition hover:bg-white/10 disabled:opacity-50"
+          className={`flex-1 ${secondaryButtonClass}`}
         >
           キャンセル
         </button>
@@ -608,7 +612,7 @@ function ThreadEditForm({
           disabled={
             submitting || !title.trim() || !dirty || fieldErrors.size > 0
           }
-          className="flex-1 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 min-h-11 py-2 text-sm md:py-3 font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:shadow-xl hover:brightness-110 disabled:pointer-events-none disabled:opacity-50"
+          className={`flex-1 ${primaryButtonClass}`}
         >
           {submitting ? (
             <span className="flex items-center justify-center gap-2">

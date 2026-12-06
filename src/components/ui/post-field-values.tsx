@@ -37,7 +37,7 @@ export function PostFieldValues({
           return (
             <span
               key={field.id}
-              className="flex max-w-full items-center gap-1 rounded-full bg-white/5 px-2.5 py-0.5 text-[11px]"
+              className="flex h-ctl-xs max-w-full items-center gap-1 rounded-full bg-fill px-ctl-px-sm text-meta"
             >
               <span className="shrink-0 text-white/40">{field.label}</span>
               <span className="min-w-0 truncate text-white/75">{text}</span>
@@ -49,7 +49,7 @@ export function PostFieldValues({
         return (
           <span
             key={field.id}
-            className="flex max-w-full items-center gap-0.5 rounded-full bg-white/5 py-0.5 pl-2.5 pr-1 text-[11px]"
+            className="flex h-ctl-xs max-w-full items-center gap-0.5 rounded-full bg-fill pl-ctl-px-sm pr-1 text-meta"
           >
             <span className="mr-0.5 shrink-0 text-white/40">{field.label}</span>
             {[...new Set(resolved.optionIds ?? [])].map((id) => {
@@ -101,7 +101,7 @@ export function PostTags({
 }) {
   if (tags.length === 0) return null;
   return (
-    <div className={`${className} flex flex-wrap gap-2 md:gap-1.5`}>
+    <div className={`${className} flex flex-wrap gap-ctl-gap`}>
       {tags.map((tag) => {
         const key = tagKey(tag);
         const active = selectedKeys.includes(key);
@@ -111,7 +111,7 @@ export function PostTags({
             type="button"
             onClick={() => onToggle(key)}
             aria-pressed={active}
-            className={`rounded-full px-3 py-1.5 text-xs font-medium transition md:px-2.5 md:py-0.5 md:text-[11px] ${
+            className={`tap-target inline-flex h-ctl-sm max-w-full items-center rounded-full px-ctl-px-sm text-ctl-sm font-medium transition ${
               active
                 ? "bg-indigo-500/30 text-indigo-100"
                 : "bg-indigo-500/10 text-indigo-300/80 hover:bg-indigo-500/20 hover:text-indigo-200"
