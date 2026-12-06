@@ -11,8 +11,11 @@ export const inputClass = `h-ctl-lg ${inputBaseClass}`;
 export const searchBoxClass =
   "flex h-ctl-lg items-center gap-2 rounded-ctl border border-line bg-fill px-ctl-px focus-within:border-line-focus focus-within:ring-2 focus-within:ring-line-focus/20";
 
-/** フォームの項目ラベル */
-export const fieldLabelClass = "text-ctl-sm font-medium text-white/50";
+/** 項目の見出し (登録・編集フォームの項目ラベル、絞り込みシートの項目名)。部品との間隔は mb-ctl-gap */
+export const fieldLabelClass = "text-ctl-sm font-bold text-white/80";
+
+/** 見出しより一段弱い小見出し (選択シートの「よく使う順」など) */
+export const subLabelClass = "text-ctl-sm font-medium text-white/40";
 
 /** 注記・エラー・ヒント。色は呼び出し側で足す */
 export const hintClass = "text-meta";

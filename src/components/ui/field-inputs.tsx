@@ -173,7 +173,7 @@ export function FieldInputs({
         const current = valueOf(def.id);
         return (
           <div key={def.id}>
-            <label className={`mb-1.5 block ${fieldLabelClass}`}>
+            <label className={`mb-ctl-gap block ${fieldLabelClass}`}>
               {def.label}
             </label>
 

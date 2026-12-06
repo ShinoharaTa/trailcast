@@ -480,7 +480,7 @@ export function CheckpointPostScreen({
         )}
 
         <div>
-          <label className={`mb-2 block ${fieldLabelClass}`}>
+          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>
             写真（最大{MAX_IMAGES}枚）
           </label>
           <div className="grid grid-cols-4 gap-2">
@@ -539,7 +539,7 @@ export function CheckpointPostScreen({
         </div>
 
         <div>
-          <div className="mb-1.5 flex items-center justify-between">
+          <div className="mb-ctl-gap flex items-center justify-between">
             <label className={`block ${fieldLabelClass}`}>
               チェックポイント時刻
             </label>
@@ -587,7 +587,7 @@ export function CheckpointPostScreen({
         </div>
 
         <div>
-          <label className={`mb-1.5 block ${fieldLabelClass}`}>
+          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>
             位置情報
           </label>
           {location ? (

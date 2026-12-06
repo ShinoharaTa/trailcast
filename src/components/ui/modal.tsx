@@ -126,14 +126,14 @@ export function Modal({
             } as React.CSSProperties
           : undefined
       }
-      className={`fixed inset-x-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm sm:p-6 ${viewport ? "" : "top-0 h-[100dvh]"}`}
+      className={`fixed inset-x-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm md:p-6 ${viewport ? "" : "top-0 h-[100dvh]"}`}
     >
       <div
         className={`relative flex w-full ${MAX_W[maxWidth]} flex-col rounded-panel bg-surface-800 shadow-2xl ${
           viewport
-            ? // overlay の padding (p-3 / sm:p-6) 分を差し引く
-              "max-h-[calc(var(--modal-vh)-1.5rem)] sm:max-h-[calc(var(--modal-vh)-3rem)]"
-            : "max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)]"
+            ? // スマホ幅 (md 未満) は全幅。md 以上は overlay の padding (md:p-6) 分を差し引く
+              "max-h-(--modal-vh) md:max-h-[calc(var(--modal-vh)-3rem)]"
+            : "max-h-[100dvh] md:max-h-[calc(100dvh-3rem)]"
         }`}
       >
         <button

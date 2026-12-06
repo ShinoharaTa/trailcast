@@ -176,7 +176,7 @@ export function CheckpointEditScreen({
       <h2 className="mb-6 pr-10 text-lg font-bold text-white">チェックポイントを編集</h2>
       <div className="space-y-5">
         <div>
-          <label className={`mb-1.5 block ${fieldLabelClass}`}>
+          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>
             チェックポイント時刻
           </label>
           <input
@@ -191,7 +191,7 @@ export function CheckpointEditScreen({
         </div>
 
         <div className="relative">
-          <label className={`mb-1.5 block ${fieldLabelClass}`}>テキスト</label>
+          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>テキスト</label>
           <textarea
             rows={3}
             value={text}
@@ -225,7 +225,7 @@ export function CheckpointEditScreen({
 
         {images.length > 0 && (
           <div>
-            <label className={`mb-2 block ${fieldLabelClass}`}>写真</label>
+            <label className={`mb-ctl-gap block ${fieldLabelClass}`}>写真</label>
             <div className="grid grid-cols-3 gap-2">
               {images.map((img, i) => (
                 <div key={i} className="overflow-hidden rounded-ctl">
