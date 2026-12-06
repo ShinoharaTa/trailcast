@@ -24,6 +24,7 @@ import {
   type TagIndexRecord,
   type ThreadRecord,
 } from "@/lib/types";
+import { buildNazoMock, nazoTagEntries } from "@/lib/api-mock-nazo";
 
 export const API_MOCK_ENABLED = process.env.NEXT_PUBLIC_API_MOCK === "1";
 
@@ -132,6 +133,9 @@ const mockPosts: Array<{ rkey: string; value: PostRecord }> = [
   },
 ];
 
+/** 記録項目つきの謎解きスレッド (投稿 0 / 5 / 80 件)。詳細は api-mock-nazo.ts */
+const nazoMock = buildNazoMock(MOCK_DID);
+
 /** タグ入力のサジェスト用辞書。スレッド未使用のタグも混ぜてある */
 const mockTagIndex: TagIndexRecord = {
   tags: [
@@ -157,6 +161,7 @@ const mockTagIndex: TagIndexRecord = {
     { tag: "登山", count: 1, lastUsedAt: "2026-05-05T08:00:00.000Z" },
     { tag: "朝市", count: 1, lastUsedAt: "2026-04-20T07:00:00.000Z" },
     { tag: "展望台", count: 1, lastUsedAt: "2026-06-14T10:00:00.000Z" },
+    ...nazoTagEntries,
   ],
   updatedAt: "2026-08-12T16:00:00.000Z",
 };
@@ -209,6 +214,12 @@ function handleXrpc(url: URL): Response {
       if (collection === NSID_THREAD && rkey === MOCK_THREAD_RKEY) {
         return json(toRecordEnvelope(NSID_THREAD, rkey, mockThread));
       }
+      const nazoThread = nazoMock.threads.find((t) => t.rkey === rkey);
+      if (collection === NSID_THREAD && nazoThread) {
+        return json(
+          toRecordEnvelope(NSID_THREAD, nazoThread.rkey, nazoThread.value),
+        );
+      }
       if (collection === NSID_TAG_INDEX && rkey === TAG_INDEX_RKEY) {
         return json(toRecordEnvelope(NSID_TAG_INDEX, rkey, mockTagIndex));
       }
@@ -219,8 +230,9 @@ function handleXrpc(url: URL): Response {
     }
     case "com.atproto.repo.listRecords": {
       if (collection === NSID_POST) {
+        // スレッドでの振り分けはアプリ側 (post.thread で filter) に任せて全件返す
         return json({
-          records: mockPosts.map((p) =>
+          records: [...mockPosts, ...nazoMock.posts].map((p) =>
             toRecordEnvelope(NSID_POST, p.rkey, p.value),
           ),
         });
@@ -229,6 +241,9 @@ function handleXrpc(url: URL): Response {
         return json({
           records: [
             toRecordEnvelope(NSID_THREAD, MOCK_THREAD_RKEY, mockThread),
+            ...nazoMock.threads.map((t) =>
+              toRecordEnvelope(NSID_THREAD, t.rkey, t.value),
+            ),
           ],
         });
       }
