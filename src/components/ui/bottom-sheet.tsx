@@ -98,7 +98,7 @@ export function BottomSheet({
       }`}
     >
       <div
-        className={`flex w-full max-w-2xl animate-sheet-in flex-col rounded-t-panel border-t border-line bg-surface-900 shadow-2xl motion-reduce:animate-none ${
+        className={`flex w-full max-w-2xl animate-sheet-in flex-col rounded-t-panel border-t border-line bg-panel shadow-2xl motion-reduce:animate-none ${
           viewport
             ? tall
               ? "h-[calc(var(--sheet-vh)*0.92)]"

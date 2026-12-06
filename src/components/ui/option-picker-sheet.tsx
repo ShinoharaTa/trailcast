@@ -131,7 +131,7 @@ function OptionPickerBody({
 
   return (
     <>
-      <div className="sticky top-0 z-10 bg-surface-900 pb-1">
+      <div className="sticky top-0 z-10 bg-panel pb-1">
         <label className={searchBoxClass}>
           <SearchIcon aria-hidden className="size-icon-sm shrink-0 text-white/40" />
           <input
