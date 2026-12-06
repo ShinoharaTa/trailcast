@@ -19,11 +19,9 @@ import {
   type RangeSelection,
 } from "@/lib/fields";
 import { HashIcon } from "@/components/ui/icons";
+import { Chip } from "@/components/ui/chip";
+import { inputClass, smallButtonClass } from "@/components/ui/ui-classes";
 import { fieldsEditLabel } from "@/components/ui/fields-entry";
-
-/** FieldInputs の inputClass を絞り込みバー用に詰めたもの */
-const rangeInputClass =
-  "rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-base text-white placeholder-white/20 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20 disabled:opacity-50 md:text-xs";
 
 /**
  * タイムライン上部に置く絞り込み / 集計バー (#60)。仕様は docs/record-mode.md §4.3。
@@ -121,17 +119,6 @@ export function FieldFilterBar({
     hasRangeInput(ranges);
   const editLabel = fieldsEditLabel(defs.length, hasLegacyTagGroups);
 
-  const chipClass = (active: boolean, disabled: boolean, dim: boolean) =>
-    `flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium transition md:px-3 md:py-1 md:text-xs ${
-      active
-        ? "bg-indigo-500 text-white shadow-sm shadow-indigo-900/40"
-        : disabled
-          ? "cursor-not-allowed bg-white/[0.03] text-white/20"
-          : dim
-            ? "bg-white/5 text-white/40 hover:bg-white/10 hover:text-white/90"
-            : "bg-white/5 text-white/60 hover:bg-white/10 hover:text-white/90"
-    }`;
-
   const countBadge = (active: boolean, n: number) => (
     <span
       className={`tabular-nums ${active ? "text-white/70" : "text-white/30"}`}
@@ -143,20 +130,18 @@ export function FieldFilterBar({
   const renderOptionChip = (field: FieldDef, c: FieldFilterChip) => {
     const unset = c.optionId === FIELD_UNSET;
     return (
-      <button
+      <Chip
         key={c.optionId}
-        type="button"
         onClick={() => onToggleOption(field.id, c.optionId)}
         disabled={c.disabled}
-        aria-pressed={c.active}
+        selected={c.active}
+        count={c.count}
+        variant={unset ? "dashed" : "default"}
+        dim={c.archived}
         title={c.archived ? "入力画面では非表示の選択肢" : undefined}
-        className={`${chipClass(c.active, c.disabled, c.archived)} ${
-          unset ? "border border-dashed border-white/20" : ""
-        }`}
       >
         {c.label}
-        {countBadge(c.active, c.count)}
-      </button>
+      </Chip>
     );
   };
 
@@ -183,7 +168,7 @@ export function FieldFilterBar({
         placeholder={r.span ? formatRangeBound(r.span[key]) : ""}
         aria-label={`${field.label} の${key === "min" ? "下限" : "上限"}`}
         aria-invalid={showInvalid(key) || undefined}
-        className={`w-20 ${rangeInputClass}`}
+        className={`w-20 ${inputClass}`}
       />
     );
     return (
@@ -191,12 +176,12 @@ export function FieldFilterBar({
         <div className="mb-1.5 text-[11px] font-medium text-white/40">
           {field.label}
         </div>
-        <div className="flex flex-wrap items-center gap-2 md:gap-1.5">
+        <div className="flex flex-wrap items-center gap-ctl-gap">
           {bound("min")}
-          <span className="text-sm text-white/40 md:text-xs">〜</span>
+          <span className="text-ctl text-white/40">〜</span>
           {bound("max")}
           {field.unit && (
-            <span className="text-sm text-white/50 md:text-xs">
+            <span className="text-ctl text-white/50">
               {field.unit}
             </span>
           )}
@@ -210,7 +195,7 @@ export function FieldFilterBar({
                   onRangeChange(field.id, "max", "");
                 }}
                 aria-label={`${field.label} の範囲を解除`}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full px-2 py-1 text-sm text-white/40 transition hover:bg-white/10 hover:text-white/80 md:min-h-0 md:min-w-0 md:text-xs"
+                className="inline-flex min-h-ctl-md min-w-ctl-md items-center justify-center rounded-full px-2 text-ctl text-white/40 transition hover:bg-white/10 hover:text-white/80"
               >
                 ×
               </button>
@@ -232,22 +217,20 @@ export function FieldFilterBar({
   };
 
   const renderTagChip = (t: FreeTagChip) => (
-    <button
+    <Chip
       key={t.key}
-      type="button"
       onClick={() => onToggleTag(t.key)}
       disabled={t.disabled}
-      aria-pressed={t.active}
-      className={chipClass(t.active, t.disabled, false)}
+      selected={t.active}
+      count={t.facetCount}
     >
       #{t.tag}
-      {countBadge(t.active, t.facetCount)}
-    </button>
+    </Chip>
   );
 
   const renderTagSection = (s: FreeTagChipSection<FreeTagChip>, i: number) => {
     const chips = (
-      <div className="flex flex-wrap gap-2 md:gap-1.5">
+      <div className="flex flex-wrap gap-ctl-gap">
         {s.chips.map(renderTagChip)}
       </div>
     );
@@ -285,7 +268,7 @@ export function FieldFilterBar({
             <button
               type="button"
               onClick={onClear}
-              className="relative rounded-full bg-white/5 px-3 py-1.5 text-xs font-medium text-white/50 transition after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] hover:bg-white/10 hover:text-white/80 md:px-2.5 md:py-1 md:text-[11px] md:after:hidden"
+              className={`${smallButtonClass} bg-fill text-white/50 hover:bg-white/10 hover:text-white/80`}
             >
               クリア
             </button>
@@ -294,7 +277,7 @@ export function FieldFilterBar({
             <button
               type="button"
               onClick={onEditFields}
-              className="-my-2 inline-flex min-h-11 items-center rounded-full px-3 py-1.5 text-xs font-medium text-indigo-300 transition hover:bg-indigo-500/10 hover:text-indigo-200 md:my-0 md:min-h-0 md:px-2.5 md:py-1 md:text-[11px]"
+              className="-my-2 inline-flex min-h-ctl-md items-center rounded-full px-3 text-ctl-sm font-medium text-indigo-300 transition hover:bg-indigo-500/10 hover:text-indigo-200"
             >
               {editLabel}
             </button>
@@ -308,7 +291,7 @@ export function FieldFilterBar({
             <div className="mb-1.5 text-[11px] font-medium text-white/40">
               {g.field.label}
             </div>
-            <div className="flex flex-wrap gap-2 md:gap-1.5">
+            <div className="flex flex-wrap gap-ctl-gap">
               {g.chips.map((c) => renderOptionChip(g.field, c))}
             </div>
           </div>

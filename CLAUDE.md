@@ -9,6 +9,7 @@
 - 画面: `src/components/screens/*`、記録モード: `src/components/record/*`、記録項目入力・絞り込み: `src/components/ui/{fields-entry,field-inputs,field-filter-bar,tag-input}.tsx`
 - 記録項目の純関数: `src/lib/fields*.ts`（テストあり）
 - Cloudflare Pages Functions（OGP・Public スレッドの集約インデックス、D1）: `functions/`、`wrangler.toml`
+- 高さ・角丸・余白・文字・枠線は @theme のトークンを使う。表は `docs/ui-tokens.md`
 - `src-tauri/`・`mock/`（Astro の雛形）・`TODO.md` は現状の開発対象外
 
 ## 起動（このサーバー）

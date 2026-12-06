@@ -37,7 +37,7 @@ export function PostFieldValues({
           return (
             <span
               key={field.id}
-              className="flex max-w-full items-center gap-1 rounded-full bg-white/5 px-2.5 py-0.5 text-[11px]"
+              className="flex h-ctl-xs max-w-full items-center gap-1 rounded-full bg-fill px-ctl-px-sm text-meta"
             >
               <span className="shrink-0 text-white/40">{field.label}</span>
               <span className="min-w-0 truncate text-white/75">{text}</span>
@@ -49,7 +49,7 @@ export function PostFieldValues({
         return (
           <span
             key={field.id}
-            className="flex max-w-full items-center gap-0.5 rounded-full bg-white/5 py-0.5 pl-2.5 pr-1 text-[11px]"
+            className="flex h-ctl-xs max-w-full items-center gap-0.5 rounded-full bg-fill pl-ctl-px-sm pr-1 text-meta"
           >
             <span className="mr-0.5 shrink-0 text-white/40">{field.label}</span>
             {[...new Set(resolved.optionIds ?? [])].map((id) => {
@@ -64,18 +64,19 @@ export function PostFieldValues({
               }
               const active = selected.includes(id);
               return (
+                // 当たり判定はチップの高さ＋行間 (gap-1.5) まで。上下の行の値と重ならない
                 <button
                   key={id}
                   type="button"
                   onClick={() => onToggleOption(field.id, id)}
                   aria-pressed={active}
-                  className={`min-w-0 truncate rounded-full px-1.5 transition ${
+                  className={`tap-target flex min-w-0 items-center self-stretch rounded-full px-1.5 transition [--tap-target-h:calc(100%+--spacing(1.5))] ${
                     active
                       ? "bg-indigo-500/30 text-indigo-100"
                       : "text-white/75 hover:bg-white/10 hover:text-white"
                   }`}
                 >
-                  {opt.label}
+                  <span className="truncate">{opt.label}</span>
                 </button>
               );
             })}
@@ -101,7 +102,7 @@ export function PostTags({
 }) {
   if (tags.length === 0) return null;
   return (
-    <div className={`${className} flex flex-wrap gap-2 md:gap-1.5`}>
+    <div className={`${className} flex flex-wrap gap-ctl-gap`}>
       {tags.map((tag) => {
         const key = tagKey(tag);
         const active = selectedKeys.includes(key);
@@ -111,7 +112,7 @@ export function PostTags({
             type="button"
             onClick={() => onToggle(key)}
             aria-pressed={active}
-            className={`rounded-full px-3 py-1.5 text-xs font-medium transition md:px-2.5 md:py-0.5 md:text-[11px] ${
+            className={`tap-target inline-flex h-ctl-sm max-w-full items-center rounded-full px-ctl-px-sm text-ctl-sm font-medium transition ${
               active
                 ? "bg-indigo-500/30 text-indigo-100"
                 : "bg-indigo-500/10 text-indigo-300/80 hover:bg-indigo-500/20 hover:text-indigo-200"

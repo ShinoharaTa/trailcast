@@ -12,7 +12,7 @@ export function MapIcon(props: IconProps) {
 
 export function PlusIcon(props: IconProps) {
   return (
-    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} {...props}>
+    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
     </svg>
   );
@@ -48,7 +48,7 @@ export function TrailcastMarkIcon(props: IconProps) {
 /** ハッシュ記号。タグ関連の UI に使う */
 export function HashIcon(props: IconProps) {
   return (
-    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...props}>
+    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 8.25h13.5M5.25 15.75h13.5M10.5 3.75 8.25 20.25M15.75 3.75 13.5 20.25" />
     </svg>
   );
@@ -56,7 +56,7 @@ export function HashIcon(props: IconProps) {
 
 export function PinIcon(props: IconProps) {
   return (
-    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...props}>
+    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
       <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 0115 0z" />
     </svg>
@@ -65,7 +65,7 @@ export function PinIcon(props: IconProps) {
 
 export function EditIcon(props: IconProps) {
   return (
-    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} {...props}>
+    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487z" />
     </svg>
   );
@@ -81,7 +81,7 @@ export function PhotoIcon(props: IconProps) {
 
 export function CheckIcon(props: IconProps) {
   return (
-    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3} {...props}>
+    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>
       <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
     </svg>
   );
@@ -89,8 +89,17 @@ export function CheckIcon(props: IconProps) {
 
 export function CloseIcon(props: IconProps) {
   return (
-    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5} {...props}>
+    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+    </svg>
+  );
+}
+
+export function SearchIcon(props: IconProps) {
+  return (
+    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
     </svg>
   );
 }

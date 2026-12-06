@@ -26,4 +26,59 @@
   --color-surface-950: #020617;
 
   --font-sans: "Inter", "Noto Sans JP", sans-serif;
+
+  /* UI トークン。表と用途は docs/ui-tokens.md */
+  /* 高さ: 32 / 40 / 48 の 3 段（xs は表示用の値チップだけ） */
+  --spacing-ctl-xs: 1.5rem;
+  --spacing-ctl-sm: 2rem;
+  --spacing-ctl-md: 2.5rem;
+  --spacing-ctl-lg: 3rem;
+  --spacing-ctl-px: 0.875rem;
+  --spacing-ctl-px-sm: 0.625rem;
+  --spacing-ctl-gap: 0.5rem;
+  --spacing-gutter: 1.5rem;
+  --spacing-icon-sm: 0.875rem;
+  --spacing-icon-md: 1.25rem;
+
+  --radius-ctl: 0.75rem;
+  --radius-panel: 1rem;
+
+  --text-input: 1rem;
+  --text-input--line-height: 1.5rem;
+  --text-ctl: 0.875rem;
+  --text-ctl--line-height: 1.25rem;
+  --text-ctl-sm: 0.75rem;
+  --text-ctl-sm--line-height: 1rem;
+  --text-meta: 0.6875rem;
+  --text-meta--line-height: 1rem;
+
+  --color-line: rgb(255 255 255 / 0.1);
+  --color-line-subtle: rgb(255 255 255 / 0.05);
+  --color-line-strong: rgb(255 255 255 / 0.2);
+  --color-line-on: rgb(129 140 248 / 0.55);
+  --color-line-focus: #818cf8;
+  --color-fill: rgb(255 255 255 / 0.05);
+  --color-fill-on: rgb(99 102 241 / 0.22);
+  /* モーダルとシートの面 */
+  --color-panel: var(--color-surface-800);
+}
+
+@theme static {
+  /* 線アイコンの太さ（icons.tsx の線アイコンが参照する） */
+  --icon-stroke: 2;
+}
+
+/* ctl-sm（32px）の押せる部品に付け、当たり判定を縦 40px 以上にする。
+   行が詰まっていて 40px だと上下の部品と重なるときは、部品に --tap-target-h で高さを渡す */
+@utility tap-target {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: max(100%, var(--tap-target-h, var(--spacing-ctl-md)));
+    transform: translateY(-50%);
+  }
 }

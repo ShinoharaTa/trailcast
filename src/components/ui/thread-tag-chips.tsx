@@ -19,13 +19,13 @@ export function ThreadTagChips({
       {shown.map((t) => (
         <span
           key={t}
-          className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] font-medium text-indigo-200"
+          className="inline-flex h-ctl-xs items-center rounded-full bg-indigo-500/15 px-ctl-px-sm text-meta font-medium text-indigo-200"
         >
           #{t}
         </span>
       ))}
       {rest > 0 && (
-        <span className="text-[11px] text-white/40">+{rest}</span>
+        <span className="text-meta text-white/40">+{rest}</span>
       )}
     </div>
   );

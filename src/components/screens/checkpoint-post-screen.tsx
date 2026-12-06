@@ -9,6 +9,14 @@ import { buildCrosspostText, buildEmbedImages } from "@/lib/bsky-crosspost";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { TagInput } from "@/components/ui/tag-input";
 import { FieldInputs } from "@/components/ui/field-inputs";
+import {
+  fieldLabelClass,
+  hintClass,
+  inputBaseClass,
+  inputClass,
+  primaryButtonClass,
+  smallButtonClass,
+} from "@/components/ui/ui-classes";
 import { recordTagUsage } from "@/lib/pds/tags";
 import { sanitizeTagsForRecord, type TagCount } from "@/lib/tags";
 import {
@@ -407,9 +415,9 @@ export function CheckpointPostScreen({
             placeholder="何があった？"
             value={text}
             onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))}
-            className="w-full resize-none rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-base text-white placeholder-white/20 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20 md:text-sm"
+            className={`w-full resize-none py-3 ${inputBaseClass}`}
           />
-          <span className="absolute bottom-3 right-3 text-xs text-white/20">
+          <span className="absolute bottom-3 right-3 text-ctl-sm text-white/20">
             {text.length}/{MAX_TEXT}
           </span>
         </div>
@@ -446,40 +454,40 @@ export function CheckpointPostScreen({
             disabled={submitting}
             aria-expanded={false}
             aria-label={tags.length > 0 ? "タグを編集" : "タグを追加"}
-            className="flex w-full items-center gap-2 rounded-xl border border-dashed border-white/10 px-4 py-2.5 text-left transition hover:border-white/20 hover:bg-white/[0.03] disabled:opacity-50"
+            className="flex min-h-ctl-lg w-full items-center gap-2 rounded-ctl border border-dashed border-line-strong px-ctl-px py-2 text-left transition hover:bg-fill disabled:opacity-50"
           >
-            <HashIcon className="size-3.5 shrink-0 text-white/40" />
+            <HashIcon className="size-icon-sm shrink-0 text-white/40" />
             {tags.length > 0 ? (
               <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
                 {tags.map((t) => (
                   <span
                     key={t}
-                    className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] font-medium text-indigo-200"
+                    className="inline-flex h-ctl-xs items-center rounded-full bg-indigo-500/15 px-ctl-px-sm text-meta font-medium text-indigo-200"
                   >
                     #{t}
                   </span>
                 ))}
               </span>
             ) : (
-              <span className="flex-1 text-xs text-white/40">
+              <span className="flex-1 text-ctl-sm text-white/40">
                 タグを追加（任意）
               </span>
             )}
-            <span className="shrink-0 text-xs font-medium text-indigo-300">
+            <span className="shrink-0 text-ctl-sm font-medium text-indigo-300">
               {tags.length > 0 ? "編集" : "追加"}
             </span>
           </button>
         )}
 
         <div>
-          <label className="mb-2 block text-xs font-medium text-white/50">
+          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>
             写真（最大{MAX_IMAGES}枚）
           </label>
           <div className="grid grid-cols-4 gap-2">
             {images.map((img, i) => (
               <div
                 key={img.previewUrl}
-                className="group relative aspect-square overflow-hidden rounded-xl"
+                className="group relative aspect-square overflow-hidden rounded-ctl"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
@@ -492,9 +500,9 @@ export function CheckpointPostScreen({
                   onClick={() => handleRemoveImage(i)}
                   aria-label={`写真${i + 1}を削除`}
                   // モバイル / タブレット (md 未満) では常時表示。md 以上ではホバー時に表示。
-                  className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/70 text-white shadow-sm ring-1 ring-white/15 transition md:size-5 md:opacity-0 md:group-hover:opacity-100"
+                  className="tap-target absolute right-1 top-1 flex size-ctl-sm items-center justify-center rounded-full bg-black/70 text-white shadow-sm ring-1 ring-white/15 transition md:opacity-0 md:group-hover:opacity-100"
                 >
-                  <CloseIcon className="size-3" />
+                  <CloseIcon className="size-icon-sm" />
                 </button>
               </div>
             ))}
@@ -503,21 +511,22 @@ export function CheckpointPostScreen({
                 type="button"
                 onClick={() => fileRef.current?.click()}
                 disabled={processing}
-                className="flex aspect-square cursor-pointer items-center justify-center rounded-xl border border-dashed border-white/10 bg-white/[0.02] transition hover:border-indigo-400/40 disabled:cursor-wait disabled:opacity-50"
+                className="flex aspect-square cursor-pointer items-center justify-center rounded-ctl border border-dashed border-line-strong bg-fill transition hover:border-indigo-400/40 disabled:cursor-wait disabled:opacity-50"
               >
                 {processing ? (
                   <span className="size-5 animate-spin rounded-full border-2 border-white/40 border-t-transparent" />
                 ) : (
                   <PlusIcon
                     className="size-6 text-white/15"
-                    strokeWidth={1.5}
+                    // 装飾なので線アイコンの既定 (--icon-stroke) より細くする
+                    style={{ strokeWidth: 1.5 }}
                   />
                 )}
               </button>
             )}
           </div>
           {processing && (
-            <p className="mt-1 text-[11px] text-white/30">画像を処理中…</p>
+            <p className={`mt-1 ${hintClass} text-white/30`}>画像を処理中…</p>
           )}
           <input
             ref={fileRef}
@@ -530,15 +539,15 @@ export function CheckpointPostScreen({
         </div>
 
         <div>
-          <div className="mb-1.5 flex items-center justify-between">
-            <label className="block text-xs font-medium text-white/50">
+          <div className="mb-ctl-gap flex items-center justify-between">
+            <label className={`block ${fieldLabelClass}`}>
               チェックポイント時刻
             </label>
             {timeMode === "manual" && (
               <button
                 type="button"
                 onClick={handleResetTimeToNow}
-                className="rounded-full bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/50 transition hover:bg-white/10"
+                className={`${smallButtonClass} bg-fill text-white/50 hover:bg-white/10`}
               >
                 現在時刻
               </button>
@@ -548,17 +557,17 @@ export function CheckpointPostScreen({
             type="datetime-local"
             value={toLocalInput(checkpointAt)}
             onChange={(e) => handleChangeTime(e.target.value)}
-            className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-base text-white outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20 md:text-sm"
+            className={`w-full ${inputClass}`}
           />
           {images.some((img) => img.timestamp !== null) && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
+            <div className="mt-2 flex flex-wrap gap-ctl-gap">
               {images.map((img, i) =>
                 img.timestamp ? (
                   <button
                     key={img.previewUrl}
                     type="button"
                     onClick={() => handleApplyPhotoTime(img.timestamp!)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                    className={`${smallButtonClass} ${
                       img.timestamp.getTime() === checkpointAt.getTime()
                         ? "bg-indigo-500/20 text-indigo-200"
                         : "bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20"
@@ -570,7 +579,7 @@ export function CheckpointPostScreen({
               )}
             </div>
           )}
-          <p className="mt-1 text-[11px] text-white/30">
+          <p className={`mt-1 ${hintClass} text-white/30`}>
             {timeMode === "auto"
               ? "未設定の場合は投稿時の現在時刻が使われます"
               : "手動で設定された時刻を使用中"}
@@ -578,36 +587,36 @@ export function CheckpointPostScreen({
         </div>
 
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-white/50">
+          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>
             位置情報
           </label>
           {location ? (
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-indigo-400/20 bg-indigo-500/5 px-3 py-2">
-              <span className="flex items-center gap-1.5 text-xs text-indigo-200">
-                <PinIcon className="size-3.5" />
+            <div className="flex min-h-ctl-lg items-center justify-between gap-3 rounded-ctl border border-indigo-400/20 bg-indigo-500/5 px-ctl-px">
+              <span className="flex items-center gap-1.5 text-ctl-sm text-indigo-200">
+                <PinIcon className="size-icon-sm" />
                 {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)}
               </span>
               <button
                 type="button"
                 onClick={handleClearLocation}
-                className="rounded-full bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/50 transition hover:bg-white/10"
+                className={`${smallButtonClass} bg-fill text-white/50 hover:bg-white/10`}
               >
                 クリア
               </button>
             </div>
           ) : (
-            <p className="text-[11px] text-white/30">
+            <p className={`${hintClass} text-white/30`}>
               位置情報は付与されません
             </p>
           )}
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-2 flex flex-wrap gap-ctl-gap">
             <button
               type="button"
               onClick={handleAddCurrentLocation}
               disabled={locating}
-              className="flex items-center gap-1.5 rounded-full bg-indigo-500/10 px-3 py-1 text-[11px] font-medium text-indigo-300 transition hover:bg-indigo-500/20 disabled:cursor-wait disabled:opacity-50"
+              className={`${smallButtonClass} bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20 disabled:cursor-wait`}
             >
-              <PinIcon className="size-3" />
+              <PinIcon className="size-icon-sm" />
               {locating ? "取得中…" : "現在地を取得"}
             </button>
             {images.map((img, i) =>
@@ -616,7 +625,7 @@ export function CheckpointPostScreen({
                   key={img.previewUrl}
                   type="button"
                   onClick={() => handleApplyPhotoLocation(img.location!)}
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition ${
+                  className={`${smallButtonClass} ${
                     location &&
                     img.location.latitude === location.latitude &&
                     img.location.longitude === location.longitude
@@ -630,23 +639,23 @@ export function CheckpointPostScreen({
             )}
           </div>
           {locationError && (
-            <p className="mt-2 text-[11px] text-red-400">{locationError}</p>
+            <p className={`mt-2 ${hintClass} text-red-400`}>{locationError}</p>
           )}
         </div>
 
         <label
-          className={`flex cursor-pointer items-center justify-between rounded-xl border px-4 py-3 transition ${
+          className={`flex cursor-pointer items-center justify-between rounded-ctl border px-ctl-px py-3 transition ${
             crosspostToBsky
               ? "border-[#0085ff]/40 bg-[#0085ff]/5"
-              : "border-white/10 bg-white/5 hover:border-white/15"
+              : "border-line bg-fill hover:border-line-strong"
           }`}
         >
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="flex items-center gap-2 text-sm font-medium text-white/90">
+            <span className="flex items-center gap-2 text-ctl font-medium text-white/90">
               <span className="text-[#0085ff]">Bluesky</span>
               にも投稿
             </span>
-            <span className="text-[11px] text-white/40">
+            <span className={`${hintClass} text-white/40`}>
               同じテキストと写真を Bluesky に同時投稿します。タグと選んだ選択肢名はハッシュタグになります
             </span>
           </div>
@@ -671,7 +680,7 @@ export function CheckpointPostScreen({
         </label>
 
         {error && (
-          <div className="rounded-lg bg-red-500/10 px-4 py-2.5 text-xs text-red-400">
+          <div className="rounded-ctl bg-red-500/10 px-ctl-px py-2.5 text-ctl-sm text-red-400">
             {error}
           </div>
         )}
@@ -679,7 +688,7 @@ export function CheckpointPostScreen({
         <button
           onClick={handleSubmit}
           disabled={submitting || processing || !hasContent || !fieldsValid}
-          className="w-full rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 transition hover:shadow-xl hover:brightness-110 disabled:opacity-50 disabled:pointer-events-none"
+          className={`w-full ${primaryButtonClass}`}
         >
           {submitting ? (
             <span className="flex items-center justify-center gap-2">

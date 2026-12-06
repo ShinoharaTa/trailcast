@@ -18,6 +18,14 @@ import { BlobImage } from "@/components/ui/blob-image";
 import { TagInput } from "@/components/ui/tag-input";
 import { FieldInputs } from "@/components/ui/field-inputs";
 import {
+  fieldLabelClass,
+  iconButtonClass,
+  inputBaseClass,
+  inputClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from "@/components/ui/ui-classes";
+import {
   buildEditedPostFields,
   divertNoticeText,
   divertOptionTags,
@@ -168,7 +176,7 @@ export function CheckpointEditScreen({
       <h2 className="mb-6 pr-10 text-lg font-bold text-white">チェックポイントを編集</h2>
       <div className="space-y-5">
         <div>
-          <label className="mb-1.5 block text-xs font-medium text-white/50">
+          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>
             チェックポイント時刻
           </label>
           <input
@@ -178,19 +186,19 @@ export function CheckpointEditScreen({
               const d = new Date(e.target.value);
               if (!isNaN(d.getTime())) setCheckpointAt(d.toISOString());
             }}
-            className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-base text-white outline-none focus:border-indigo-400 md:text-sm"
+            className={inputClass}
           />
         </div>
 
         <div className="relative">
-          <label className="mb-1.5 block text-xs font-medium text-white/50">テキスト</label>
+          <label className={`mb-ctl-gap block ${fieldLabelClass}`}>テキスト</label>
           <textarea
             rows={3}
             value={text}
             onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))}
-            className="w-full resize-none rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-base text-white outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20 md:text-sm"
+            className={`w-full resize-none py-3 ${inputBaseClass}`}
           />
-          <span className="absolute bottom-3 right-3 text-xs text-white/20">
+          <span className="absolute bottom-3 right-3 text-ctl-sm text-white/20">
             {text.length}/{MAX_TEXT}
           </span>
         </div>
@@ -217,10 +225,10 @@ export function CheckpointEditScreen({
 
         {images.length > 0 && (
           <div>
-            <label className="mb-2 block text-xs font-medium text-white/50">写真</label>
+            <label className={`mb-ctl-gap block ${fieldLabelClass}`}>写真</label>
             <div className="grid grid-cols-3 gap-2">
               {images.map((img, i) => (
-                <div key={i} className="overflow-hidden rounded-xl">
+                <div key={i} className="overflow-hidden rounded-ctl">
                   <BlobImage
                     did={postDid}
                     blobRef={img}
@@ -235,10 +243,10 @@ export function CheckpointEditScreen({
         )}
 
         {location && (
-          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+          <div className="flex min-h-ctl-lg items-center justify-between rounded-ctl border border-line bg-fill pl-ctl-px">
             <div className="flex items-center gap-2">
-              <PinIcon className="size-4 text-indigo-400" />
-              <span className="text-sm text-white/70">
+              <PinIcon className="size-icon-sm text-indigo-400" />
+              <span className="text-ctl text-white/70">
                 {location.latitude.toFixed(4)}, {location.longitude.toFixed(4)}
               </span>
             </div>
@@ -247,15 +255,15 @@ export function CheckpointEditScreen({
                 setLocation(null);
                 setLocationRemoved(true);
               }}
-              className="rounded-full p-1.5 text-white/30 transition hover:bg-red-500/10 hover:text-red-400"
+              className={`${iconButtonClass} text-white/30 hover:bg-red-500/10 hover:text-red-400`}
             >
-              <CloseIcon className="size-4" />
+              <CloseIcon className="size-icon-sm" />
             </button>
           </div>
         )}
 
         {error && (
-          <div className="rounded-lg bg-red-500/10 px-4 py-2.5 text-xs text-red-400">
+          <div className="rounded-ctl bg-red-500/10 px-ctl-px py-2.5 text-ctl-sm text-red-400">
             {error}
           </div>
         )}
@@ -264,13 +272,13 @@ export function CheckpointEditScreen({
           <button
             onClick={handleSave}
             disabled={saving || !fieldsValid}
-            className="flex-1 rounded-xl bg-gradient-to-r from-indigo-500 to-violet-500 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-500/25 disabled:opacity-50"
+            className={`flex-1 ${primaryButtonClass}`}
           >
             {saving ? "保存中..." : "保存"}
           </button>
           <button
             onClick={onCancel}
-            className="rounded-xl border border-white/10 px-6 py-3 text-sm font-medium text-white/50 transition hover:bg-white/5"
+            className={secondaryButtonClass}
           >
             キャンセル
           </button>

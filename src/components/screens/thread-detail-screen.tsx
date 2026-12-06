@@ -76,6 +76,7 @@ import { planFieldMigrations } from "@/lib/fields-migrate";
 import { HomeLink } from "@/components/ui/home-link";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/modal";
+import { iconButtonClass } from "@/components/ui/ui-classes";
 import { Lightbox } from "@/components/ui/lightbox";
 import { useBlobUrl, usePdsUrl } from "@/components/ui/blob-image";
 import {
@@ -1320,7 +1321,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
                 type="button"
                 onClick={saveDefaultView}
                 disabled={defaultViewSave === "saving"}
-                className="-my-3.5 inline-flex min-h-11 items-center pl-3 text-[11px] text-indigo-300 transition hover:text-indigo-200 disabled:opacity-50 md:my-0 md:min-h-0 md:pl-0"
+                className="-my-3 inline-flex min-h-ctl-md items-center pl-3 text-[11px] text-indigo-300 transition hover:text-indigo-200 disabled:opacity-50"
               >
                 「{THREAD_VIEW_LABELS[view]}」を既定の表示にする
               </button>
@@ -1483,22 +1484,22 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
                 {canManagePost(cp) && (
                   // モバイル / タブレット (md 未満) では常時表示。
                   // md 以上はホバーでのみ表示する従来挙動。
-                  <div className="-my-3 ml-auto flex gap-1 transition md:my-0 md:opacity-0 md:group-hover:opacity-100">
+                  <div className="-my-3 ml-auto flex gap-1 transition md:opacity-0 md:group-hover:opacity-100">
                     <button
                       type="button"
                       onClick={() => openCheckpointEdit(cp)}
                       aria-label="編集"
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-2 py-1 text-white/40 transition hover:bg-white/5 hover:text-white/80 md:min-h-0 md:min-w-0 md:text-white/20 md:hover:text-white/60"
+                      className={`${iconButtonClass} text-white/40 hover:bg-white/5 hover:text-white/80 md:text-white/20 md:hover:text-white/60`}
                     >
-                      <EditIcon className="size-3.5" />
+                      <EditIcon className="size-icon-sm" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmTarget({ type: "post", post: cp })}
                       aria-label="削除"
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md px-2 py-1 text-white/40 transition hover:bg-red-500/10 hover:text-red-400 md:min-h-0 md:min-w-0 md:text-white/20"
+                      className={`${iconButtonClass} text-white/40 hover:bg-red-500/10 hover:text-red-400 md:text-white/20`}
                     >
-                      <TrashIcon className="size-3.5" />
+                      <TrashIcon className="size-icon-sm" />
                     </button>
                   </div>
                 )}

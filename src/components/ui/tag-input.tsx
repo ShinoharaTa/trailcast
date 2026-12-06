@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CloseIcon } from "@/components/ui/icons";
+import { Chip, RemovableChip } from "@/components/ui/chip";
+import { fieldLabelClass, hintClass } from "@/components/ui/ui-classes";
 import { loadTagDictionary } from "@/lib/pds/tags";
 import {
   MAX_TAGS_PER_POST,
@@ -223,37 +224,29 @@ export function TagInput({
     const key = tagKey(tag);
     const selected = selectedKeys.has(key);
     return (
-      <button
+      <Chip
         key={key}
-        type="button"
         // mousedown を殺して、入力中でも blur による draft 確定を挟まず押せるようにする
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => toggleTag(tag)}
         disabled={disabled || (isFull && !selected)}
-        aria-pressed={selected}
-        className={`rounded-full px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed md:px-3 md:py-1 md:text-xs ${
-          selected
-            ? "bg-indigo-500 text-white shadow-sm shadow-indigo-900/40"
-            : "bg-white/5 text-white/60 hover:bg-white/10 hover:text-white/90 disabled:opacity-40"
-        }`}
+        selected={selected}
       >
         #{tag}
-      </button>
+      </Chip>
     );
   };
 
-  const sectionLabelClass = "mb-1 text-[11px] font-medium text-white/40";
-  const chipRowClass = "flex flex-wrap gap-2 md:gap-1.5";
-  const expandButtonClass =
-    "rounded-full px-3.5 py-2 text-sm font-medium text-indigo-300/80 transition hover:bg-indigo-500/10 hover:text-indigo-200 md:px-3 md:py-1 md:text-xs";
+  const sectionLabelClass = "mb-1 text-meta font-medium text-white/40";
+  const chipRowClass = "flex flex-wrap gap-ctl-gap";
 
   return (
     <div ref={containerRef} onBlur={handleBlur}>
-      <div className="mb-1.5 flex items-center justify-between">
-        <label className="block text-xs font-medium text-white/50">
+      <div className="mb-ctl-gap flex items-center justify-between">
+        <label className={`block ${fieldLabelClass}`}>
           {label}
         </label>
-        <span className="text-[11px] text-white/25">
+        <span className={`${hintClass} text-white/25`}>
           {isFull
             ? `上限 ${maxTags} 件`
             : value.length > 0
@@ -282,26 +275,24 @@ export function TagInput({
               <div className={chipRowClass}>
                 {dictVisible.map(renderChip)}
                 {dictHiddenCount > 0 && (
-                  <button
-                    type="button"
+                  <Chip
+                    variant="dashed"
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => setDictExpanded(true)}
-                    className={expandButtonClass}
                   >
                     もっと見る ({dictHiddenCount})
-                  </button>
+                  </Chip>
                 )}
                 {dictExpanded &&
                   !query &&
                   dictMatches.length > DICT_VISIBLE_DEFAULT && (
-                    <button
-                      type="button"
+                    <Chip
+                      variant="dashed"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => setDictExpanded(false)}
-                      className={expandButtonClass}
                     >
                       閉じる
-                    </button>
+                    </Chip>
                   )}
               </div>
             </div>
@@ -311,29 +302,20 @@ export function TagInput({
 
       <div
         onClick={() => inputRef.current?.focus()}
-        className={`flex flex-wrap items-center gap-1.5 rounded-xl border bg-white/5 px-2.5 py-2 transition ${
+        className={`flex min-h-ctl-lg flex-wrap items-center gap-ctl-gap rounded-ctl border bg-fill px-ctl-px py-1 transition ${
           focused
-            ? "border-indigo-400 ring-2 ring-indigo-400/20"
-            : "border-white/10"
+            ? "border-line-focus ring-2 ring-line-focus/20"
+            : "border-line"
         } ${disabled ? "opacity-50" : "cursor-text"}`}
       >
         {value.map((tag) => (
-          <span
+          <RemovableChip
             key={tagKey(tag)}
-            className="flex items-center gap-1 rounded-full bg-indigo-500/15 py-1 pl-2.5 pr-1 text-xs font-medium text-indigo-200"
-          >
-            #{tag}
-            <button
-              type="button"
-              onClick={() => removeTag(tag)}
-              disabled={disabled}
-              aria-label={`タグ #${tag} を外す`}
-              // タッチで押しやすいようモバイルでは一回り大きくする (写真の削除ボタンと同じ扱い)
-              className="flex size-6 items-center justify-center rounded-full text-indigo-300/60 transition hover:bg-indigo-400/20 hover:text-indigo-100 md:size-4"
-            >
-              <CloseIcon className="size-3 md:size-2.5" />
-            </button>
-          </span>
+            label={`#${tag}`}
+            onRemove={() => removeTag(tag)}
+            removeLabel={`タグ #${tag} を外す`}
+            disabled={disabled}
+          />
         ))}
 
         <input
@@ -352,15 +334,15 @@ export function TagInput({
                 : "追加"
           }
           aria-label="タグを入力"
-          // モバイルは 16px 未満だと iOS がフォーカス時に自動ズームするので text-base にする
-          className="min-w-[8rem] flex-1 bg-transparent px-1 py-0.5 text-base text-white placeholder-white/20 outline-none disabled:cursor-not-allowed md:text-sm"
+          // 16px 未満だと iOS がフォーカス時に自動ズームするので text-input (16px) にする
+          className="min-w-[8rem] flex-1 bg-transparent text-input text-white placeholder-white/20 outline-none disabled:cursor-not-allowed"
         />
       </div>
 
-      <p role="status" aria-live="polite" className="text-[11px] text-indigo-300">
+      <p role="status" aria-live="polite" className={`${hintClass} text-indigo-300`}>
         {notice && <span className="mt-1 block">{notice}</span>}
       </p>
-      {hint && <p className="mt-1 text-[11px] text-white/30">{hint}</p>}
+      {hint && <p className={`mt-1 ${hintClass} text-white/30`}>{hint}</p>}
     </div>
   );
 }

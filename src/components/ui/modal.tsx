@@ -126,34 +126,34 @@ export function Modal({
             } as React.CSSProperties
           : undefined
       }
-      className={`fixed inset-x-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm sm:p-6 ${viewport ? "" : "top-0 h-[100dvh]"}`}
+      className={`fixed inset-x-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm md:p-6 ${viewport ? "" : "top-0 h-[100dvh]"}`}
     >
       <div
-        className={`relative flex w-full ${MAX_W[maxWidth]} flex-col rounded-2xl bg-surface-800 shadow-2xl ${
+        className={`relative flex w-full ${MAX_W[maxWidth]} flex-col rounded-panel bg-panel shadow-2xl ${
           viewport
-            ? // overlay の padding (p-3 / sm:p-6) 分を差し引く
-              "max-h-[calc(var(--modal-vh)-1.5rem)] sm:max-h-[calc(var(--modal-vh)-3rem)]"
-            : "max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-3rem)]"
+            ? // スマホ幅 (md 未満) は全幅。md 以上は overlay の padding (md:p-6) 分を差し引く
+              "max-h-(--modal-vh) md:max-h-[calc(var(--modal-vh)-3rem)]"
+            : "max-h-[100dvh] md:max-h-[calc(100dvh-3rem)]"
         }`}
       >
         <button
           onClick={onClose}
           aria-label="閉じる"
-          className="absolute right-3 top-3 z-20 flex size-9 items-center justify-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white"
+          className="absolute right-3 top-3 z-20 flex size-ctl-md items-center justify-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white"
           type="button"
         >
-          <CloseIcon className="size-5" />
+          <CloseIcon className="size-icon-md" />
         </button>
 
         {hasRegions ? (
           <>
             {header && (
-              <div className="shrink-0 rounded-t-2xl border-b border-white/5 px-6 pb-4 pt-6 sm:px-8 sm:pt-8">
+              <div className="shrink-0 rounded-t-panel border-b border-line-subtle px-gutter pb-4 pt-6 sm:px-8 sm:pt-8">
                 {header}
               </div>
             )}
             <div
-              className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-5 sm:px-8 sm:pt-6 ${
+              className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter pt-5 sm:px-8 sm:pt-6 ${
                 footer ? "pb-5 sm:pb-6" : safeBottom
               }`}
             >
@@ -161,7 +161,7 @@ export function Modal({
             </div>
             {footer && (
               <div
-                className={`shrink-0 rounded-b-2xl border-t border-white/5 bg-surface-800 px-6 pt-4 sm:px-8 ${safeBottom}`}
+                className={`shrink-0 rounded-b-panel border-t border-line-subtle bg-panel px-gutter pt-4 sm:px-8 ${safeBottom}`}
               >
                 {footer}
               </div>
@@ -169,7 +169,7 @@ export function Modal({
           </>
         ) : (
           <div
-            className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pt-6 sm:px-8 sm:pt-8 ${safeBottom}`}
+            className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter pt-6 sm:px-8 sm:pt-8 ${safeBottom}`}
           >
             {children}
           </div>
