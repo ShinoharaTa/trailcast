@@ -1207,7 +1207,7 @@ export function summarizeDuration(
   return summarize(values);
 }
 
-// ─── 絞り込みバー (タイムライン / 記録帳) ─────────────────────────
+// ─── 絞り込みバー (タイムライン / 記録) ─────────────────────────
 // 仕様は docs/record-mode.md §3.1〜3.2, §4.2。
 
 /** 項目 id → 選択した option id (FIELD_UNSET を含む)。空配列のキーは持たない */

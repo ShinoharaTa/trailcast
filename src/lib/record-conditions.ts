@@ -165,8 +165,8 @@ export function removeCondition(
 }
 
 /**
- * 条件をすべて外す。記録帳は EMPTY_RECORD_FILTER (期間も外れる)。
- * タイムラインは項目・タグ・範囲だけ空にする (期間・検索語・未記録は記録帳の条件なので残す)
+ * 条件をすべて外す。記録は EMPTY_RECORD_FILTER (期間も外れる)。
+ * タイムラインは項目・タグ・範囲だけ空にする (期間・検索語・未記録は記録の条件なので残す)
  */
 export function clearConditions(
   filter: RecordFilter,

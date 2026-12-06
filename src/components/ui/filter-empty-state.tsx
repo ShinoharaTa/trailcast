@@ -28,7 +28,7 @@ export function FilterEmptyState({
       </p>
       {suggestions.length > 0 && (
         // 右下の FAB と重ならないよう、FAB の幅＋画面端からの距離ぶん右を空ける
-        <div className="mt-5 flex w-full flex-col items-center gap-ctl-gap pr-[calc(var(--spacing-fab)+var(--spacing-fab-inset))]">
+        <div className="mt-5 flex w-full flex-col items-center gap-ctl-gap pr-fab-clear">
           {suggestions.map(({ condition, count }) => (
             <Chip key={condition.key} onClick={() => onRelax(condition)}>
               {/* 長い条件は名前の部分だけ省略し、「を外す → N 件」は残す */}

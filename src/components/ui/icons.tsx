@@ -112,6 +112,24 @@ export function FilterIcon(props: IconProps) {
   );
 }
 
+/** 縦棒 3 本と底線。記録の「分析」 */
+export function ChartIcon(props: IconProps) {
+  return (
+    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>
+      <path strokeLinecap="round" d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+    </svg>
+  );
+}
+
+/** 点つきの 3 行。記録の「一覧」 */
+export function ListIcon(props: IconProps) {
+  return (
+    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>
+      <path strokeLinecap="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+    </svg>
+  );
+}
+
 export function ChevronRightIcon(props: IconProps) {
   return (
     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>

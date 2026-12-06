@@ -1,12 +1,14 @@
 "use client";
 
 import type { ThreadView } from "@/lib/record";
+import { ChartIcon, ListIcon } from "@/components/ui/icons";
 
 /**
  * スレッド詳細の最上位の切り替え「タイムライン / 記録」。仕様は docs/record-mode.md §5.3。
  *
- * 固定ヘッダー (56px) の直下に貼り付く。高さ 40px で下端が top-24 (96px) に来るので、
- * タイムラインの DateBadge (sticky top-24) とは重ならない。
+ * タイムラインのときは固定ヘッダー (56px) の直下に貼り付く。高さ 40px で下端が top-24 (96px) に
+ * 来るので、タイムラインの DateBadge (sticky top-24) とは重ならない。
+ * 記録のときは貼り付かない (記録の中の「分析 / 一覧」と条件の行が貼り付く)。
  */
 export function ViewSwitch({
   view,
@@ -23,7 +25,13 @@ export function ViewSwitch({
         : "text-white/50 hover:text-white/80"
     }`;
   return (
-    <div className="sticky top-14 z-30 -mx-4 mb-6 flex h-ctl-md items-center bg-surface-950/90 px-4 backdrop-blur sm:-mx-5 sm:px-5">
+    // タイムライン → 記録で、この行を固定ヘッダーの直下まで戻すときの目印 (scroll-mt-14)
+    <div
+      data-view-switch
+      className={`-mx-4 mb-6 flex h-ctl-md scroll-mt-14 items-center bg-surface-950/90 px-4 backdrop-blur sm:-mx-5 sm:px-5 ${
+        record ? "" : "sticky top-14 z-30"
+      }`}
+    >
       <div
         role="group"
         aria-label="表示"
@@ -40,9 +48,9 @@ export function ViewSwitch({
         <button
           type="button"
           aria-pressed={record}
-          // 記録の中のタブは記録帳から開く
+          // 記録は分析から開く
           onClick={() => {
-            if (!record) onChange("log");
+            if (!record) onChange("review");
           }}
           className={segClass(record)}
         >
@@ -53,43 +61,55 @@ export function ViewSwitch({
   );
 }
 
-/** 「記録」の中のタブ「記録帳 / ふりかえり」 */
+/** 「記録」の中のタブ「分析 / 一覧 N 件」。N は条件に合う件数 */
 export function RecordTabs({
   view,
+  count,
   onChange,
 }: {
-  view: ThreadView;
-  onChange: (view: ThreadView) => void;
+  view: "log" | "review";
+  count: number;
+  onChange: (view: "log" | "review") => void;
 }) {
-  const tabs: { view: ThreadView; label: string }[] = [
-    { view: "log", label: "記録帳" },
-    { view: "review", label: "ふりかえり" },
-  ];
+  const tabClass = (active: boolean) =>
+    `-mb-px inline-flex items-center justify-center gap-1.5 border-b-2 text-ctl font-bold transition ${
+      active
+        ? "border-indigo-400 text-white"
+        : "border-transparent text-white/50 hover:text-white/80"
+    }`;
   return (
     <div
       role="tablist"
-      aria-label="記録"
-      className="mb-4 flex gap-4 border-b border-line"
+      aria-label="記録の表示"
+      className="grid h-ctl-md grid-cols-2 border-b border-line"
     >
-      {tabs.map((t) => {
-        const active = view === t.view;
-        return (
-          <button
-            key={t.view}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(t.view)}
-            className={`-mb-px min-h-ctl-md border-b-2 px-1 pb-2 text-ctl font-semibold transition ${
-              active
-                ? "border-indigo-400 text-white"
-                : "border-transparent text-white/40 hover:text-white/70"
-            }`}
-          >
-            {t.label}
-          </button>
-        );
-      })}
+      <button
+        type="button"
+        role="tab"
+        aria-selected={view === "review"}
+        onClick={() => onChange("review")}
+        className={tabClass(view === "review")}
+      >
+        <ChartIcon aria-hidden className="size-icon-sm shrink-0" />
+        分析
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={view === "log"}
+        onClick={() => onChange("log")}
+        className={tabClass(view === "log")}
+      >
+        <ListIcon aria-hidden className="size-icon-sm shrink-0" />
+        一覧
+        <span
+          className={`text-ctl-sm font-medium tabular-nums ${
+            view === "log" ? "text-indigo-300" : "text-white/40"
+          }`}
+        >
+          {count} 件
+        </span>
+      </button>
     </div>
   );
 }

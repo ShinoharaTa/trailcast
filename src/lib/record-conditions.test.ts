@@ -212,10 +212,10 @@ describe("clearConditions", () => {
     tags: ["home"],
     unrecorded: true,
   });
-  it("記録帳は全部外す", () => {
+  it("記録は全部外す", () => {
     expect(clearConditions(base)).toEqual(EMPTY_RECORD_FILTER);
   });
-  it("記録帳は期間も外れる。timeline では期間が残る", () => {
+  it("記録は期間も外れる。timeline では期間が残る", () => {
     const withPeriod = { ...base, period: "y:2026" as const };
     expect(clearConditions(withPeriod)).toEqual(EMPTY_RECORD_FILTER);
     expect(clearConditions(withPeriod, { timeline: true })).toEqual(

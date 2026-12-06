@@ -78,7 +78,7 @@ export interface FilterSheetProps {
 }
 
 /**
- * 絞り込みシート (記録帳・タイムライン)。仕様は docs/record-mode.md §4.3。
+ * 絞り込みシート (記録・タイムライン)。仕様は docs/record-mode.md §4.3。
  *
  * - 条件は選ぶたびにその場で反映する。「N 件を表示」は閉じるだけ
  * - 期間は log だけ。1 つだけ選べ、選択中を押すと外れる

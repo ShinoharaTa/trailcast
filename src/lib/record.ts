@@ -1,7 +1,7 @@
-// 記録モード (タイムライン / 記録帳 / ふりかえり) の純関数群。仕様は docs/record-mode.md §5.2。
+// 記録モード (タイムライン / 記録の一覧・分析) の純関数群。仕様は docs/record-mode.md §5.2。
 //
-// 記録帳の絞り込みは タイムラインと同じ RecordFilter を共有する。
-// 期間 (period)・検索語 (query)・未記録 (unrecorded) は記録帳・ふりかえりだけで効き、
+// 記録の絞り込みは タイムラインと同じ RecordFilter を共有する。
+// 期間 (period)・検索語 (query)・未記録 (unrecorded) は記録 (一覧・分析) だけで効き、
 // タイムラインは見ない。
 // 項目・タグ・範囲は両方で効く。
 
@@ -33,8 +33,8 @@ export const AVAILABLE_THREAD_VIEWS: readonly ThreadView[] = THREAD_VIEWS;
 /** 表示名 (編集画面の既定の表示・詳細の「既定の表示にする」で共有) */
 export const THREAD_VIEW_LABELS: Record<ThreadView, string> = {
   timeline: "タイムライン",
-  log: "記録帳",
-  review: "ふりかえり",
+  log: "記録の一覧",
+  review: "記録の分析",
 };
 
 /**
@@ -74,11 +74,11 @@ export interface RecordFilter {
   tags: string[];
   /** number 項目の範囲 (入力欄の生文字列) */
   ranges: RangeSelection;
-  /** 記録帳・ふりかえりのみ。"all" = 期間で絞らない */
+  /** 記録 (一覧・分析) のみ。"all" = 期間で絞らない */
   period: PeriodKey;
-  /** 記録帳のみ */
+  /** 記録のみ */
   query: string;
-  /** 記録帳のみ */
+  /** 記録のみ */
   unrecorded: boolean;
 }
 
@@ -186,7 +186,7 @@ export function searchPosts<T extends PostLike>(
 }
 
 /**
- * 記録帳の絞り込み。順に unrecorded → period → fields → tags → ranges → query。
+ * 記録の絞り込み。順に unrecorded → period → fields → tags → ranges → query。
  * opts.timeline が true なら fields / tags / ranges のみ (タイムライン用。期間も当てない)。
  * 期間の基準時刻は opts.now (省略時は new Date())。
  * 何も当てなければ同じ参照を返す。
@@ -235,11 +235,11 @@ export function sortByCheckpoint<T extends { checkpointAt: string }>(
     .map((e) => e.post);
 }
 
-/** 本文が空のときの記録帳の見出し */
+/** 本文が空のときの一覧の見出し */
 export const NO_TEXT_TITLE = "（本文なし）";
 
 /**
- * 記録帳の 1 行に出す本文。先頭行を title、残りを note (空なら undefined)。
+ * 一覧の 1 行に出す本文。先頭行を title、残りを note (空なら undefined)。
  * 先頭の空行は飛ばす。title が無ければ「（本文なし）」
  */
 export function splitPostText(text: string | undefined): {
