@@ -114,6 +114,7 @@
     },
     "durationValue": {
       "type": "object",
+      "description": "Deprecated: duration fields can no longer be created. Kept so existing values stay readable.",
       "required": ["field", "seconds"],
       "properties": {
         "field": { "type": "string", "maxLength": 16 },

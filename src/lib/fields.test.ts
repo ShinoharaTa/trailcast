@@ -255,6 +255,28 @@ describe("copyFieldDefs", () => {
     expect(out.map((d) => d.label)).toEqual(["メモ"]);
   });
 
+  it("duration の項目は持ち込まない", () => {
+    const out = copyFieldDefs([
+      { id: "t", label: "所要時間", type: "duration" },
+      { id: "n", label: "人数", type: "number" },
+    ]);
+    expect(out.map((d) => d.label)).toEqual(["人数"]);
+  });
+
+  it("duration を除いた件数で 30 件まで数える", () => {
+    const defs: FieldDef[] = [
+      { id: "d", label: "時間", type: "duration" },
+      ...Array.from({ length: 30 }, (_, i): FieldDef => ({
+        id: `f${i}`,
+        label: `項目${i}`,
+        type: "text",
+      })),
+    ];
+    const out = copyFieldDefs(defs);
+    expect(out).toHaveLength(30);
+    expect(out.some((d) => d.type === "duration")).toBe(false);
+  });
+
   it("30 件で打ち切る", () => {
     const many: FieldDef[] = Array.from({ length: 31 }, (_, i) => ({
       id: `f${i}`,

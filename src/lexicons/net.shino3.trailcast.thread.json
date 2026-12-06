@@ -125,7 +125,8 @@
         "label": { "type": "string", "maxGraphemes": 20, "maxLength": 200 },
         "type": {
           "type": "string",
-          "knownValues": ["select", "number", "duration", "text"]
+          "knownValues": ["select", "number", "duration", "text"],
+          "description": "\"duration\" is deprecated: clients no longer create it, but must keep reading and writing existing duration fields."
         },
         "multiple": {
           "type": "boolean",

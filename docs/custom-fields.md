@@ -141,6 +141,10 @@
 **最小セット: `select`（single/multi は `multiple` フラグ）, `number`, `duration` の 3 型。**
 text / rating は 2 次（lexicon の knownValues に足すだけで後方互換）。
 
+> **追記（2026-12-06、#139）**: `duration` は新規作成不可。スレッド編集の型の選択肢と、他スレッドからのコピー（`copyFieldDefs`）から外した。
+> 既存の duration 項目は、入力・表示・編集保存とも従来どおり動く。lexicon の `duration` / `durationValue` は消さず、description に deprecated と書く。
+> `rating` 型は不採用（満足度のような評価は number で足りる）。
+
 ### lexicon 案
 
 #### `net.shino3.trailcast.thread` に追加
@@ -342,6 +346,7 @@ PR 4・5（絞り込み / 記録帳 / ふりかえり）の実装仕様は [reco
 - id はランダム生成、label 参照しない。削除はソフト削除。型変更禁止。
 - 既存データは読み取り fallback。書き換えは任意（PR 6）。
 - MVP 型は select / number / duration。
+  → duration は 2026-12-06（#139）から新規作成不可。既存の項目は従来どおり読み書きする。`rating` 型は不採用。
 - 表示は「タイムライン / 記録（記録帳・ふりかえりのタブ）」。
 
 ### 決定（ユーザー判断済み）

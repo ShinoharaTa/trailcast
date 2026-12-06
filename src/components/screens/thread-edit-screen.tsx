@@ -85,7 +85,8 @@ const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   duration: "時間",
   text: "テキスト",
 };
-const FIELD_TYPES: FieldType[] = ["select", "number", "duration", "text"];
+/** 新しく作れる型。duration は新規作成をやめた (#139)。既存の項目の表示名は FIELD_TYPE_LABELS に残す */
+const FIELD_TYPES: FieldType[] = ["select", "number", "text"];
 
 export interface ThreadEditScreenProps {
   thread: ThreadWithMeta;
@@ -921,7 +922,7 @@ function ThreadEditForm({
                 </div>
               )}
               <div
-                className={`grid grid-cols-4 gap-2 ${
+                className={`grid grid-cols-3 gap-2 ${
                   orderedFields.length > 0 ? "mt-3" : ""
                 }`}
               >
@@ -1380,7 +1381,7 @@ function FieldCard({
         <div
           role="radiogroup"
           aria-label="種類"
-          className="mb-2.5 grid grid-cols-4 gap-1"
+          className="mb-2.5 grid grid-cols-3 gap-1"
         >
           {FIELD_TYPES.map((type) => (
             <button
