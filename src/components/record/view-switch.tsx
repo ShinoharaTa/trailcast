@@ -28,7 +28,7 @@ export function ViewSwitch({
     // タイムライン → 記録で、この行を固定ヘッダーの直下まで戻すときの目印 (scroll-mt-14)
     <div
       data-view-switch
-      className={`-mx-4 mb-6 flex h-ctl-md scroll-mt-14 items-center bg-surface-950/90 px-4 backdrop-blur sm:-mx-5 sm:px-5 ${
+      className={`-mx-4 mb-3 flex h-ctl-md scroll-mt-14 items-center bg-surface-950/90 px-4 backdrop-blur sm:-mx-5 sm:px-5 ${
         record ? "" : "sticky top-14 z-30"
       }`}
     >
