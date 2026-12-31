@@ -130,51 +130,46 @@ export async function resolveIdentifier(identifier: string): Promise<string> {
   return data.did;
 }
 
+/** DID document の URL。did:plc → plc.directory、did:web → well-known。 */
+function didDocumentUrl(did: string): string | null {
+  if (did.startsWith("did:plc:")) return `https://plc.directory/${did}`;
+  if (!did.startsWith("did:web:")) return null;
+  const [host, ...path] = did.slice("did:web:".length).split(":");
+  return path.join("/")
+    ? `https://${host}/${path.join("/")}/did.json`
+    : `https://${host}/.well-known/did.json`;
+}
+
+function findPdsEndpoint(doc: unknown): string | null {
+  const { service } = doc as {
+    service?: Array<{ id?: string; type?: string; serviceEndpoint?: string }>;
+  };
+  for (const s of service ?? []) {
+    if (typeof s.serviceEndpoint !== "string") continue;
+    if (s.type === "AtprotoPersonalDataServer" || s.id === "#atproto_pds") {
+      return normalizeEndpoint(s.serviceEndpoint);
+    }
+  }
+  return null;
+}
+
 /**
- * DID document を取得して PDS endpoint を返す。
- * did:plc → plc.directory、did:web → well-known。失敗時は DEFAULT_PDS。
+ * DID document を取得して PDS endpoint を返す (OGP 用)。失敗時は DEFAULT_PDS。
  */
 export async function resolveDidPds(did: string): Promise<string> {
-  let url: string;
-  if (did.startsWith("did:plc:")) {
-    url = `https://plc.directory/${did}`;
-  } else if (did.startsWith("did:web:")) {
-    const rest = did.slice("did:web:".length);
-    const parts = rest.split(":");
-    const host = parts[0];
-    const path = parts.slice(1).join("/");
-    url = path
-      ? `https://${host}/${path}/did.json`
-      : `https://${host}/.well-known/did.json`;
-  } else {
-    return DEFAULT_PDS;
-  }
-
+  const url = didDocumentUrl(did);
+  if (!url) return DEFAULT_PDS;
   try {
     const res = await fetch(url, FETCH_OPTS);
     if (!res.ok) return DEFAULT_PDS;
-    const doc = (await res.json()) as {
-      service?: Array<{
-        id?: string;
-        type?: string;
-        serviceEndpoint?: string;
-      }>;
-    };
-    const services = doc.service ?? [];
-    for (const s of services) {
-      if (typeof s.serviceEndpoint !== "string") continue;
-      if (s.type === "AtprotoPersonalDataServer" || s.id === "#atproto_pds") {
-        return normalizeEndpoint(s.serviceEndpoint);
-      }
-    }
-    return DEFAULT_PDS;
+    return findPdsEndpoint(await res.json()) ?? DEFAULT_PDS;
   } catch {
     return DEFAULT_PDS;
   }
 }
 
 /**
- * 指定 DID の PDS から `com.atproto.repo.getRecord` で 1 レコード取得。
+ * 指定 DID の PDS から `com.atproto.repo.getRecord` で 1 レコード取得 (OGP 用)。
  */
 export async function getRecord<T = unknown>(
   did: string,
@@ -234,41 +229,136 @@ export async function buildBlobUrl(
   )}&cid=${encodeURIComponent(cid)}`;
 }
 
-export interface ListRecordsPage<T> {
-  records: Array<{ uri: string; cid: string; value: T }>;
-  cursor?: string;
+/* ---------- インデックス検証用 ----------
+ *
+ * 行の登録・削除を判定するため、OGP 用と違って応答をキャッシュせず、
+ * 「レコードが無い」と「確認できなかった」を区別して返す。
+ */
+
+const INDEX_FETCH_OPTS: RequestInit = { cache: "no-store" };
+
+/** DID → PDS endpoint。1 リクエストの間だけ使い回す。 */
+export type PdsCache = Map<string, string>;
+
+export interface RepoRecord<T> {
+  uri: string;
+  cid: string;
+  value: T;
+}
+
+export type IndexRecordResult<T> =
+  | { status: "found"; record: RepoRecord<T> }
+  | { status: "notFound" }
+  | { status: "error"; reason: string };
+
+export type IndexRecordsResult<T> =
+  | { status: "found"; records: RepoRecord<T>[]; cursor?: string }
+  | { status: "error"; reason: string };
+
+/** 設定画面にそのまま出る文言。英語の例外も混ざる原因の詳細は、ログにだけ残す。 */
+const INDEX_ERROR_REASON =
+  "PDS から情報を取得できませんでした。時間をおいて再度お試しください";
+
+export function indexError(uri: string, cause: unknown): { status: "error"; reason: string } {
+  const message = cause instanceof Error ? cause.message : String(cause);
+  console.error("[index] PDS error", uri, message);
+  return { status: "error", reason: INDEX_ERROR_REASON };
+}
+
+/** インデックス用の DID 解決。失敗しても別の PDS へは逃がさず例外にする。 */
+async function resolveIndexPds(did: string, cache: PdsCache): Promise<string> {
+  const cached = cache.get(did);
+  if (cached) return cached;
+  const url = didDocumentUrl(did);
+  if (!url) throw new Error("未対応の DID です");
+  const res = await fetch(url, INDEX_FETCH_OPTS);
+  if (!res.ok) throw new Error(`DID を解決できませんでした (${res.status})`);
+  const pds = findPdsEndpoint(await res.json());
+  if (!pds) throw new Error("DID document に PDS がありません");
+  cache.set(did, pds);
+  return pds;
+}
+
+/** 404 か、400 の RecordNotFound だけを「レコードが無い」とみなす。 */
+async function isRecordNotFound(res: Response): Promise<boolean> {
+  if (res.status === 404) return true;
+  if (res.status !== 400) return false;
+  const body = (await res.json()) as { error?: unknown } | null;
+  return body?.error === "RecordNotFound";
+}
+
+/** インデックス検証用の getRecord。例外は投げず error で返す。 */
+export async function getIndexRecord<T>(
+  did: string,
+  collection: string,
+  rkey: string,
+  cache: PdsCache,
+): Promise<IndexRecordResult<T>> {
+  const uri = `at://${did}/${collection}/${rkey}`;
+  try {
+    const pds = await resolveIndexPds(did, cache);
+    const url = new URL("/xrpc/com.atproto.repo.getRecord", pds);
+    url.searchParams.set("repo", did);
+    url.searchParams.set("collection", collection);
+    url.searchParams.set("rkey", rkey);
+    const res = await fetch(url.toString(), INDEX_FETCH_OPTS);
+    if (!res.ok) {
+      if (await isRecordNotFound(res)) return { status: "notFound" };
+      throw new Error(`PDS の応答が ${res.status} でした`);
+    }
+    const data = (await res.json()) as { uri: string; cid?: string; value: T };
+    if (data.uri !== uri) throw new Error("PDS の応答の URI が一致しません");
+    if (!data.value || typeof data.value !== "object") {
+      throw new Error("PDS の応答が不正です");
+    }
+    return {
+      status: "found",
+      record: { uri, cid: data.cid ?? "", value: data.value },
+    };
+  } catch (e) {
+    return indexError(uri, e);
+  }
 }
 
 /**
- * 指定 DID の PDS から `com.atproto.repo.listRecords` を 1 ページ分取得する。
+ * インデックス検証用に `com.atproto.repo.listRecords` を 1 ページ分取得する。
  *
  * Worker は subrequest 数に上限があるので、ここでは全件ループせず 1 ページだけ
  * 返し、ページングは呼び出し側 (= /api/index/sync がクライアントに cursor を
- * 返す) に任せる。
+ * 返す) に任せる。同じ理由で、limit を超える件数を返す PDS は error にする。
  */
-export async function listRecords<T = unknown>(
+export async function listIndexRecords<T>(
   did: string,
   collection: string,
-  opts: { limit?: number; cursor?: string } = {},
-): Promise<ListRecordsPage<T> | null> {
-  const pds = await resolveDidPds(did);
-  const url = new URL("/xrpc/com.atproto.repo.listRecords", pds);
-  url.searchParams.set("repo", did);
-  url.searchParams.set("collection", collection);
-  url.searchParams.set("limit", String(opts.limit ?? 100));
-  if (opts.cursor) url.searchParams.set("cursor", opts.cursor);
-  const res = await fetch(url.toString(), FETCH_OPTS);
-  if (!res.ok) return null;
-  const data = (await res.json()) as {
-    records?: Array<{ uri: string; cid?: string; value: T }>;
-    cursor?: string;
-  };
-  return {
-    records: (data.records ?? []).map((r) => ({
-      uri: r.uri,
-      cid: r.cid ?? "",
-      value: r.value,
-    })),
-    cursor: data.cursor,
-  };
+  opts: { limit: number; cursor?: string },
+  cache: PdsCache,
+): Promise<IndexRecordsResult<T>> {
+  try {
+    const pds = await resolveIndexPds(did, cache);
+    const url = new URL("/xrpc/com.atproto.repo.listRecords", pds);
+    url.searchParams.set("repo", did);
+    url.searchParams.set("collection", collection);
+    url.searchParams.set("limit", String(opts.limit));
+    if (opts.cursor) url.searchParams.set("cursor", opts.cursor);
+    const res = await fetch(url.toString(), INDEX_FETCH_OPTS);
+    if (!res.ok) throw new Error(`PDS の応答が ${res.status} でした`);
+    const data = (await res.json()) as {
+      records: Array<{ uri: string; cid?: string; value: T }>;
+      cursor?: string;
+    };
+    if (!Array.isArray(data.records) || data.records.length > opts.limit) {
+      throw new Error("PDS の応答が不正です");
+    }
+    return {
+      status: "found",
+      records: data.records.map((r) => ({
+        uri: r.uri,
+        cid: r.cid ?? "",
+        value: r.value,
+      })),
+      cursor: data.cursor,
+    };
+  } catch (e) {
+    return indexError(`at://${did}/${collection}`, e);
+  }
 }

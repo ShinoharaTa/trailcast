@@ -11,6 +11,7 @@
 
 import { NSID_POST, parseAtUri } from "../../_atproto";
 import {
+  createVerifyCache,
   deleteStatement,
   errorJson,
   json,
@@ -45,7 +46,7 @@ async function handlePost(ctx: PagesFunctionContext): Promise<Response> {
   if (parseAtUri(postUri)?.collection !== NSID_POST) {
     return errorJson("postUri が不正です", 400);
   }
-  const outcome = await verifyPostUri(postUri);
+  const outcome = await verifyPostUri(postUri, createVerifyCache());
 
   switch (outcome.status) {
     case "indexed":
@@ -63,6 +64,7 @@ async function handlePost(ctx: PagesFunctionContext): Promise<Response> {
       return json({ postUri, indexed: false, reason: outcome.reason });
 
     case "error":
+      // 確認できなかっただけなので、既存行は消さない
       return errorJson(outcome.reason, 502);
   }
 };

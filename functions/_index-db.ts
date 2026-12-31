@@ -14,10 +14,13 @@
 import {
   NSID_POST,
   NSID_THREAD,
-  getRecord,
-  getThreadRecord,
+  getIndexRecord,
+  indexError,
   parseAtUri,
+  type PdsCache,
   type PostRecord,
+  type RepoRecord,
+  type ThreadRecord,
 } from "./_atproto";
 import type { D1Database } from "./_types";
 
@@ -40,34 +43,41 @@ export interface PostIndexRow {
 }
 
 /**
+ * 1 リクエストの間だけ使い回す確認結果 (外部 subrequest の節約)。
+ * error は残さない。
+ */
+export interface VerifyCache {
+  pds: PdsCache;
+  /** スレッド URI → visibility。存在しないスレッドは null */
+  visibility: Map<string, string | null>;
+}
+
+export function createVerifyCache(): VerifyCache {
+  return { pds: new Map(), visibility: new Map() };
+}
+
+/**
  * post の at-uri が本当に存在し、Public スレッドに紐づいているかを PDS で確認する。
- *
- * `threadVisibilityCache` を渡すと同一スレッドの visibility 解決を使い回す
- * (sync で 100 件走査するときの subrequest 節約)。
  */
 export async function verifyPostUri(
   postUri: string,
-  threadVisibilityCache?: Map<string, string | null>,
+  cache: VerifyCache,
 ): Promise<VerifyOutcome> {
   const parts = parseAtUri(postUri);
-  if (!parts) return { status: "error", reason: "invalid at-uri" };
+  if (!parts) return { status: "error", reason: "投稿 URI が不正です" };
   if (parts.collection !== NSID_POST) {
-    return { status: "error", reason: `not a ${NSID_POST} uri` };
+    return { status: "error", reason: "投稿 URI が不正です" };
   }
 
-  let record: { uri: string; cid: string; value: PostRecord } | null;
-  try {
-    record = await getRecord<PostRecord>(parts.repo, NSID_POST, parts.rkey);
-  } catch (e) {
-    return { status: "error", reason: `getRecord failed: ${String(e)}` };
-  }
-  // getRecord は 404 も null で返す。存在しない = PDS 上で削除済み。
-  if (!record) return { status: "gone" };
-
-  if (record.uri !== postUri) {
-    return { status: "error", reason: "PDS の投稿 URI が一致しません" };
-  }
-  return verifyPostValue(record, parts.repo, threadVisibilityCache);
+  const result = await getIndexRecord<PostRecord>(
+    parts.repo,
+    NSID_POST,
+    parts.rkey,
+    cache.pds,
+  );
+  if (result.status === "error") return result;
+  if (result.status === "notFound") return { status: "gone" };
+  return verifyPostValue(result.record, parts.repo, cache);
 }
 
 /**
@@ -75,32 +85,45 @@ export async function verifyPostUri(
  * getRecord をやり直さずに済むケース用)。
  */
 export async function verifyPostValue(
-  record: { uri: string; cid: string; value: PostRecord },
+  record: RepoRecord<PostRecord>,
   authorDid: string,
-  threadVisibilityCache?: Map<string, string | null>,
+  cache: VerifyCache,
 ): Promise<VerifyOutcome> {
   const threadUri = record.value?.thread;
+  const checkpointAt = record.value?.checkpointAt;
+  // 必須項目が不正な応答は「対象外」と判断できる材料にならないので、行を変えない
   const threadParts = parseAtUri(threadUri);
   if (!threadParts || threadParts.collection !== NSID_THREAD) {
-    return { status: "skipped", reason: "post.thread が不正" };
+    return indexError(record.uri, "投稿の thread が不正です");
+  }
+  if (typeof checkpointAt !== "string" || !checkpointAt) {
+    return indexError(record.uri, "投稿の checkpointAt が不正です");
   }
 
-  const visibility = await resolveThreadVisibility(
-    threadUri,
-    threadParts.repo,
-    threadParts.rkey,
-    threadVisibilityCache,
-  );
+  let visibility = cache.visibility.get(threadUri);
+  if (visibility === undefined) {
+    const thread = await getIndexRecord<ThreadRecord>(
+      threadParts.repo,
+      NSID_THREAD,
+      threadParts.rkey,
+      cache.pds,
+    );
+    if (thread.status === "error") return thread;
+    if (thread.status === "found") {
+      visibility = thread.record.value.visibility;
+      if (visibility !== "public" && visibility !== "private") {
+        return indexError(threadUri, "スレッドの visibility が不正です");
+      }
+    } else {
+      visibility = null;
+    }
+    cache.visibility.set(threadUri, visibility);
+  }
   if (visibility === null) {
     return { status: "skipped", reason: "スレッドが存在しない" };
   }
   if (visibility !== "public") {
     return { status: "skipped", reason: "Private スレッドは対象外" };
-  }
-
-  const checkpointAt = record.value?.checkpointAt;
-  if (typeof checkpointAt !== "string" || !checkpointAt) {
-    return { status: "skipped", reason: "checkpointAt が無い" };
   }
 
   return {
@@ -113,24 +136,6 @@ export async function verifyPostValue(
       checkpoint_at: checkpointAt,
     },
   };
-}
-
-async function resolveThreadVisibility(
-  threadUri: string,
-  ownerDid: string,
-  rkey: string,
-  cache?: Map<string, string | null>,
-): Promise<string | null> {
-  if (cache?.has(threadUri)) return cache.get(threadUri) ?? null;
-  let visibility: string | null = null;
-  try {
-    const thread = await getThreadRecord(ownerDid, rkey);
-    visibility = thread ? (thread.visibility ?? null) : null;
-  } catch {
-    visibility = null;
-  }
-  cache?.set(threadUri, visibility);
-  return visibility;
 }
 
 /* ---------- D1 アクセス ---------- */
