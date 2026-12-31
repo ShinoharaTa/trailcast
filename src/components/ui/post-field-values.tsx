@@ -44,17 +44,27 @@ export function PostFieldValues({
         if (field.type !== "select") {
           const hideLabel =
             compact && !(field.type === "number" && !field.unit);
+          // compact で項目名も見せるときは、長い項目名の側を省略して値を必ず見せる
+          const keepValue = compact && !hideLabel;
           return (
             <span
               key={field.id}
               className="flex h-ctl-xs max-w-full items-center gap-1 rounded-full bg-fill px-ctl-px-sm text-meta"
             >
               <span
-                className={hideLabel ? "sr-only" : "shrink-0 text-white/40"}
+                className={
+                  hideLabel
+                    ? "sr-only"
+                    : `text-white/40 ${keepValue ? "min-w-0 truncate" : "shrink-0"}`
+                }
               >
                 {field.label}
               </span>
-              <span className="min-w-0 truncate text-white/75">{text}</span>
+              <span
+                className={`truncate text-white/75 ${keepValue ? "max-w-full shrink-0" : "min-w-0"}`}
+              >
+                {text}
+              </span>
             </span>
           );
         }
