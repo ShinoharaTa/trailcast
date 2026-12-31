@@ -27,7 +27,23 @@ const JWT = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJzZWNyZXQifQ.c2lnbmF0dXJl";
 const REFRESH_TOKEN = "ref-secret-refresh-token";
 const CODE = "cod-secret-code";
 const STATE = "secret-state-value";
-const RAW_MESSAGE = `raw message ${DID} ${HANDLE} https://pds.example.com/x?code=${CODE}&state=${STATE} ${JWT}`;
+const VERIFIER = "secret-pkce-verifier-dBjftJeZ4CVP";
+const PRIVATE_KEY = "secret-private-key-d-870MB6gfuTJ4";
+const EXCHANGED_ACCESS = "acc-secret-exchanged-token";
+const EXCHANGED_REFRESH = "ref-secret-exchanged-token";
+const SECRETS = [
+  DID,
+  HANDLE,
+  JWT,
+  REFRESH_TOKEN,
+  CODE,
+  STATE,
+  VERIFIER,
+  PRIVATE_KEY,
+  EXCHANGED_ACCESS,
+  EXCHANGED_REFRESH,
+];
+const RAW_MESSAGE = `raw message https://pds.example.com/x?code=${CODE}&state=${STATE} ${SECRETS.join(" ")}`;
 
 const LOG_KEY = "trailcast:auth-diagnostics";
 const SUB_KEY = "@@atproto/oauth-client-browser(sub)";
@@ -112,7 +128,7 @@ function seedDates(firstAuthorizedDays: number, lastSuccessDays: number) {
 }
 
 function expectNoSecrets(text: string) {
-  for (const secret of [DID, HANDLE, JWT, REFRESH_TOKEN, CODE, STATE]) {
+  for (const secret of SECRETS) {
     expect(text).not.toContain(secret);
   }
   expect(text).not.toMatch(/did:|https?:|eyJ|code=|state=|raw message|stack/i);
@@ -313,6 +329,19 @@ function expiredSession() {
   };
 }
 
+/** 別タブからの通知として hook を呼ぶ。ブラウザは受信処理の間だけ window.event を置く */
+function receive(hook: () => void) {
+  const channel = new BroadcastChannel("test");
+  const win = window as { event?: unknown };
+  win.event = { type: "message", target: channel };
+  try {
+    hook();
+  } finally {
+    win.event = undefined;
+    channel.close();
+  }
+}
+
 const noLock = (_name: string, fn: () => unknown) => fn();
 
 describe("トークン更新と削除通知 (固定版 SDK の SessionGetter)", () => {
@@ -341,7 +370,7 @@ describe("トークン更新と削除通知 (固定版 SDK の SessionGetter)", 
       sinceSuccess: "1-6d",
     };
     expect(tab.getAuthDiagnostics()).toMatchObject([
-      { stage: "delete", ...expected },
+      { stage: "delete", ...expected, entryKeyBefore: null },
       { stage: "restore", ...expected, entryKeyBefore: true, entryKey: false },
     ]);
   });
@@ -416,18 +445,67 @@ describe("トークン更新と削除通知 (固定版 SDK の SessionGetter)", 
     ]);
   });
 
-  it("別タブから届く、型の失われた削除通知も記録する", async () => {
+  it("別タブから届いた更新・削除は記録せず、起きたタブの記録だけを残す", async () => {
+    seedDates(3, 0);
+    const sessions = new Map<string, unknown>([[DID, expiredSession()]]);
+    const clientA = mockClient(async () => ({ session: fakeSession() }));
+    const tabA = await openTab();
+    await tabA.store.getState().restore();
+    const clientB = mockClient(async () => ({ session: fakeSession() }));
+    const tabB = await openTab();
+    await tabB.store.getState().restore();
+
+    // SDK と同じく、別タブへ送ってから自分の hook を呼ぶ
+    const refresh = vi.fn(async (tokenSet: object): Promise<unknown> => ({
+      ...tokenSet,
+      access_token: EXCHANGED_ACCESS,
+    }));
+    const getter = sessionGetter(
+      sessions,
+      refresh,
+      {
+        onUpdate: (sub, session) => {
+          receive(() => clientB.hooks.onUpdate(sub, structuredClone(session)));
+          clientA.hooks.onUpdate(sub, session);
+        },
+        onDelete: (sub, cause) => {
+          storage.delete(SUB_KEY);
+          receive(() => clientB.hooks.onDelete(sub, structuredClone(cause)));
+          clientA.hooks.onDelete(sub, cause);
+        },
+      },
+      noLock,
+    );
+    await getter.getSession(DID as never, true);
+    await getter.getSession(DID as never, true);
+    refresh.mockRejectedValue(new TypeError("Failed to fetch"));
+    await expect(getter.getSession(DID as never, true)).rejects.toThrow();
+
+    // 3 回とも両タブに通知が届くが、更新 2 回・削除 1 回として残る
+    expect(
+      tabB
+        .getAuthDiagnostics()
+        .filter((e) => e.stage !== "restore")
+        .map((e) => [e.stage, e.outcome, e.count]),
+    ).toEqual([
+      ["refresh", "success", 2],
+      ["delete", "network_error", 1],
+    ]);
+  });
+
+  it("単独の delete は、入口キーが消えた後に届くので entryKeyBefore を未観測にする", async () => {
     const client = mockClient(async () => ({ session: fakeSession() }));
     const tab = await openTab();
     await tab.store.getState().restore();
-    // BroadcastChannel は structuredClone と同じ規則で例外を渡す
-    client.hooks.onDelete(
-      DID,
-      structuredClone(new TokenRefreshError(DID as never, RAW_MESSAGE)),
-    );
+    expect(storage.has(SUB_KEY)).toBe(true);
+    // SDK の onDelete と同じ順序: 入口キーを消してから通知する
+    storage.delete(SUB_KEY);
+    client.hooks.onDelete(DID, new TokenInvalidError(DID as never));
     expect(tab.getAuthDiagnostics().at(-1)).toMatchObject({
       stage: "delete",
-      outcome: "unknown_error",
+      outcome: "token_invalid",
+      entryKeyBefore: null,
+      entryKey: false,
     });
   });
 
@@ -469,12 +547,16 @@ describe("ログアウト (logout)", () => {
     mockClient(async () => ({ session: fakeSession(signOut) }));
     const tab = await openTab();
     await tab.store.getState().restore();
-    await tab.store.getState().logout();
+    const signedOut = tab.store.getState().logout();
+    storage.delete(SUB_KEY);
+    await signedOut;
     expect(tab.store.getState().isAuthenticated).toBe(false);
     expect(tab.getAuthDiagnostics().at(-1)).toMatchObject({
       stage: "logout",
       outcome,
       sinceAuthorized: "1-6d",
+      entryKeyBefore: true,
+      entryKey: false,
     });
     expect(JSON.parse(storage.get(LOG_KEY)!)).toMatchObject({
       firstAuthorizedAt: null,
@@ -567,6 +649,44 @@ describe("分類と保存", () => {
     expect(entries.some((e) => e.stage === "callback")).toBe(false);
     // 100 件すべて失敗でも容量は数十 KB に収まる
     expect(storage.get(LOG_KEY)!.length).toBeLessThan(50_000);
+  });
+
+  it("verifier・秘密鍵・交換後のトークンを渡されても、保存値とコピー文字列に残さない", async () => {
+    const session = {
+      dpopKey: { jwk: { kty: "EC", d: PRIVATE_KEY } },
+      tokenSet: {
+        sub: DID,
+        access_token: EXCHANGED_ACCESS,
+        refresh_token: EXCHANGED_REFRESH,
+      },
+      verifier: VERIFIER,
+    };
+    const error = Object.assign(new Error(RAW_MESSAGE, { cause: session }), session);
+    const client = mockClient(async () => {
+      throw new OAuthCallbackError(
+        new URLSearchParams({ code: CODE, state: STATE, code_verifier: VERIFIER }),
+        RAW_MESSAGE,
+        STATE,
+        error,
+      );
+    }, true);
+    const tab = await openTab();
+    await tab.store.getState().restore();
+    client.hooks.onUpdate(DID, session);
+    client.hooks.onDelete(DID, error);
+    client.hooks.onDelete(DID, session);
+    client.hooks.onDelete(DID, oauthError(400, EXCHANGED_REFRESH));
+
+    const entries = tab.getAuthDiagnostics();
+    expect(entries.map((e) => e.stage)).toEqual([
+      "callback",
+      "refresh",
+      "delete",
+      "delete",
+      "delete",
+    ]);
+    expectNoSecrets(storage.get(LOG_KEY)!);
+    expectNoSecrets(tab.formatAuthDiagnostics(entries));
   });
 
   it("保存値が書き換えられていても、許可していない値は出力しない", async () => {

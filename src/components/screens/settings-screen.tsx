@@ -53,7 +53,7 @@ function AuthDiagnosticsSection() {
       await navigator.clipboard.writeText(formatAuthDiagnostics(latest));
       setNotice("コピーしました");
     } catch {
-      setNotice("コピーできませんでした。「記録を表示」から選択してください");
+      setNotice("コピーできませんでした。「記録を表示」から選択してください。");
     }
   };
 
@@ -112,7 +112,7 @@ function AuthDiagnosticsSection() {
       <ConfirmDialog
         open={confirming}
         title="認証診断ログを消去"
-        message="この端末の記録を消去します。元に戻せません。経過日数を数えるための日時だけは残します。"
+        message="この端末の診断ログを消去します。元に戻せません。ログインからの経過日数を数えるための日時だけは残します。"
         confirmLabel="消去する"
         destructive
         initialFocus="cancel"

@@ -96,8 +96,11 @@ export interface AuthDiagnosticEntry extends AuthFailure {
   resume: (typeof RESUMES)[number];
   locks: boolean;
   indexedDb: boolean;
-  /** 処理を始める前の、SDK の入口キーの有無 */
-  entryKeyBefore: boolean;
+  /**
+   * 処理を始める前の、SDK の入口キーの有無。見ていなければ null。
+   * delete は SDK がキーを消した後に通知してくるので、いつも null になる
+   */
+  entryKeyBefore: boolean | null;
   /** 記録した時点の、SDK の入口キーの有無 */
   entryKey: boolean;
 }
@@ -254,7 +257,8 @@ function parseEntry(value: unknown): AuthDiagnosticEntry | null {
     resume: oneOf(RESUMES, raw.resume, "none"),
     locks: raw.locks === true,
     indexedDb: raw.indexedDb === true,
-    entryKeyBefore: raw.entryKeyBefore === true,
+    entryKeyBefore:
+      typeof raw.entryKeyBefore === "boolean" ? raw.entryKeyBefore : null,
     entryKey: raw.entryKey === true,
   };
 }
@@ -341,6 +345,23 @@ export function hasSdkEntryKey(): boolean {
   }
 }
 
+/**
+ * SDK の更新・削除の通知が、別タブから届いたものか。
+ *
+ * SDK は同じ通知を、起きたタブでは直接、ほかのタブでは BroadcastChannel の受信処理の中で
+ * 呼ぶ。引数では区別できない (TypeError などは型が変わらない) ため、処理中のイベントで見分ける。
+ */
+export function isFromOtherTab(): boolean {
+  try {
+    const event = window.event;
+    return (
+      event?.type === "message" && event.target instanceof BroadcastChannel
+    );
+  } catch {
+    return false;
+  }
+}
+
 // ---- 記録 ----
 
 /** 起動や更新のたびに出る、ふだんの成功か */
@@ -358,11 +379,12 @@ function isSameEvent(a: AuthDiagnosticEntry, b: AuthDiagnosticEntry): boolean {
  * 認証イベントを 1 件記録する。例外は投げない。
  *
  * 失敗のときは `error` に例外をそのまま渡してよい (分類だけを保存する)。
+ * `entryKeyBefore` は、処理の前に入口キーを見ていたときだけ渡す。
  */
 export function recordAuthEvent(
   stage: AuthStage,
   result: "success" | "no_session" | { error: unknown },
-  entryKeyBefore?: boolean,
+  entryKeyBefore: boolean | null = null,
 ): void {
   if (typeof window === "undefined") return;
   try {
@@ -372,7 +394,6 @@ export function recordAuthEvent(
     if (stage === "callback" && result === "success") {
       store.firstAuthorizedAt = at;
     }
-    const entryKey = hasSdkEntryKey();
     const entry: AuthDiagnosticEntry = {
       at,
       lastAt: at,
@@ -388,8 +409,8 @@ export function recordAuthEvent(
       resume: resumeKind(now),
       locks: Boolean(window.navigator.locks),
       indexedDb: hasIndexedDb(),
-      entryKeyBefore: entryKeyBefore ?? entryKey,
-      entryKey,
+      entryKeyBefore,
+      entryKey: hasSdkEntryKey(),
     };
 
     // ふだんの成功で古い失敗が押し出されないよう、同じ内容なら 1 件にまとめる。

@@ -54,6 +54,8 @@ Tauri アプリ内から AT Protocol の OAuth (DPOP) フローを実行し、�
 
 再ログインの原因を切り分けるため、認証の段階と結果の分類だけを端末内（localStorage、最大 100 件）に残す（`src/lib/auth-diagnostics.ts`）。DID・URL・トークン・例外の文言は保存せず、外部にも送らない。設定画面でコピーと消去ができる。
 
+ログは同じ端末のタブで共有する。SDK の更新・削除の通知（`onUpdate` / `onDelete`）は、起きたタブに加えて別タブにも届くが、記録するのは起きたタブだけとする。したがって `refresh` の `count` は、別タブからの通知を含まない実際の更新回数になる（ログイン時の最初の保存は `callback` に含める）。ただし、複数のタブが別々の出来事を同時に書いたときは、片方が失われることがある。SDK は入口キーを消してから削除を通知するので、`delete` の `entryKeyBefore` は未観測（`null`）とする。
+
 ## カスタム Lexicon 設計 (`net.shino3.trailcast`)
 
 スレッドごとの記録項目（`thread.fields` / `post.fields`）の仕様は [custom-fields.md](./custom-fields.md) を参照。

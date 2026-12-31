@@ -11,6 +11,7 @@ import {
 } from "@/lib/api-mock";
 import {
   hasSdkEntryKey,
+  isFromOtherTab,
   recordAuthEvent,
   watchResumeEvents,
 } from "@/lib/auth-diagnostics";
@@ -98,21 +99,26 @@ async function getOAuthClient(): Promise<BrowserOAuthClient | null> {
   if (maybeRedirectLocalhostToIp()) return null;
   clearLegacySession();
   watchResumeEvents();
+  const entryKeyBefore = hasSdkEntryKey();
   try {
     _client = await BrowserOAuthClient.load({
       clientId: buildClientId(),
       handleResolver: HANDLE_RESOLVER,
-      // 診断の記録だけに使う。引数の DID・トークンは渡さない。
-      // 別タブで起きた更新・削除も SDK が BroadcastChannel で通知してくる。
+      // 診断の記録だけに使う。引数の DID・トークンは記録に渡さない。
+      // どちらも別タブで起きた分まで届くが、ログはタブ間で共有しているので、
+      // 起きたタブだけが記録する。受信側も書くと二重に数え、同時の書き込みで
+      // 起きた側の記録を上書きして消してしまう。
       onUpdate: () => {
-        if (!_inCallback) recordAuthEvent("refresh", "success");
+        if (_inCallback || isFromOtherTab()) return;
+        recordAuthEvent("refresh", "success");
       },
       onDelete: (_sub, cause) => {
-        if (!_inCallback) recordAuthEvent("delete", { error: cause });
+        if (_inCallback || isFromOtherTab()) return;
+        recordAuthEvent("delete", { error: cause });
       },
     });
   } catch (e) {
-    recordAuthEvent("load", { error: e });
+    recordAuthEvent("load", { error: e }, entryKeyBefore);
     throw e;
   }
   return _client;
@@ -229,11 +235,12 @@ export async function startSignIn(identifier: string): Promise<never> {
  */
 export async function signOutCurrent(): Promise<void> {
   if (_session) {
+    const entryKeyBefore = hasSdkEntryKey();
     try {
       await _session.signOut();
-      recordAuthEvent("logout", "success");
+      recordAuthEvent("logout", "success", entryKeyBefore);
     } catch (e) {
-      recordAuthEvent("logout", { error: e });
+      recordAuthEvent("logout", { error: e }, entryKeyBefore);
       console.warn("[auth] signOut failed", e);
     }
   }
