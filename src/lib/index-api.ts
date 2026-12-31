@@ -28,8 +28,9 @@ function apiUrl(path: string): string {
  * 切っていても設定画面の手動同期 (方式 C) で追いつける。
  */
 export function isWriteThroughEnabled(): boolean {
-  if (typeof localStorage === "undefined") return true;
   try {
+    // ブラウザの設定によっては参照しただけで SecurityError になるので try の中で見る
+    if (typeof localStorage === "undefined") return true;
     return localStorage.getItem(WRITE_THROUGH_KEY) !== "0";
   } catch {
     return true;
@@ -56,11 +57,16 @@ export function setWriteThroughEnabled(enabled: boolean): void {
 export async function notifyPostIndexed(postUri: string): Promise<void> {
   if (!isWriteThroughEnabled()) return;
   try {
-    await fetch(apiUrl("/api/index/post"), {
+    const res = await fetch(apiUrl("/api/index/post"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ postUri }),
+      // 投稿直後にページを離れても通知を送り切る
+      keepalive: true,
     });
+    if (!res.ok) {
+      console.warn("[index] write-through failed", postUri, res.status);
+    }
   } catch (e) {
     console.warn("[index] write-through failed", postUri, e);
   }
