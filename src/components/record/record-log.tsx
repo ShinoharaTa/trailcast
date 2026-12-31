@@ -184,19 +184,22 @@ export function RecordLog({
                     {note}
                   </p>
                 )}
-                <PostFieldValues
-                  post={post}
-                  defs={defs}
-                  selection={filter.fields}
-                  onToggleOption={toggleOption}
-                  className="mt-2"
-                />
-                <PostTags
-                  tags={initialFreeTagsForEdit(post, defs)}
-                  selectedKeys={filter.tags}
-                  onToggle={toggleTag}
-                  className="mt-2"
-                />
+                {/* 値の続きにタグを並べ、折り返しの段数を減らす (#137)。どちらも無ければ余白も出さない */}
+                <div className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
+                  <PostFieldValues
+                    post={post}
+                    defs={defs}
+                    selection={filter.fields}
+                    onToggleOption={toggleOption}
+                    compact
+                  />
+                  <PostTags
+                    tags={initialFreeTagsForEdit(post, defs)}
+                    selectedKeys={filter.tags}
+                    onToggle={toggleTag}
+                    compact
+                  />
+                </div>
                 {(photos > 0 || unrecorded) && (
                   <div className="mt-1.5 flex items-center gap-2 text-meta">
                     {photos > 0 && (
