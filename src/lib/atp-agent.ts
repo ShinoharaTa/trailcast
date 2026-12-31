@@ -9,6 +9,11 @@ import {
   createMockSessionManager,
   installApiMockFetch,
 } from "@/lib/api-mock";
+import {
+  hasSdkEntryKey,
+  recordAuthEvent,
+  watchResumeEvents,
+} from "@/lib/auth-diagnostics";
 
 // 旧 App Password セッションのキー。OAuth 移行時に強制ログアウトする目印。
 const LEGACY_SESSION_KEY = "trailcast_session";
@@ -25,6 +30,9 @@ let _agent: Agent | null = null;
 type InitResult = { session: OAuthSession | null; state?: string | null };
 
 let _initPromise: Promise<InitResult> | null = null;
+
+/** コールバック処理中。SDK は新しいセッションの保存でも更新・削除の通知を出す */
+let _inCallback = false;
 
 /**
  * 旧来の App Password セッションが localStorage に残っていれば消す。
@@ -89,11 +97,56 @@ async function getOAuthClient(): Promise<BrowserOAuthClient | null> {
   // localhost なら 127.0.0.1 に飛ばし、リダイレクト中なので OAuth 初期化はスキップ。
   if (maybeRedirectLocalhostToIp()) return null;
   clearLegacySession();
-  _client = await BrowserOAuthClient.load({
-    clientId: buildClientId(),
-    handleResolver: HANDLE_RESOLVER,
-  });
+  watchResumeEvents();
+  try {
+    _client = await BrowserOAuthClient.load({
+      clientId: buildClientId(),
+      handleResolver: HANDLE_RESOLVER,
+      // 診断の記録だけに使う。引数の DID・トークンは渡さない。
+      // 別タブで起きた更新・削除も SDK が BroadcastChannel で通知してくる。
+      onUpdate: () => {
+        if (!_inCallback) recordAuthEvent("refresh", "success");
+      },
+      onDelete: (_sub, cause) => {
+        if (!_inCallback) recordAuthEvent("delete", { error: cause });
+      },
+    });
+  } catch (e) {
+    recordAuthEvent("load", { error: e });
+    throw e;
+  }
   return _client;
+}
+
+/** URL が OAuth コールバックか。判定は SDK の init() と同じ */
+function isCallbackUrl(client: BrowserOAuthClient): boolean {
+  try {
+    return Boolean(client.readCallbackParams() && client.findRedirectUrl());
+  } catch {
+    return false;
+  }
+}
+
+/** client.init() を実行し、結果を診断ログに残す。戻り値と例外はそのまま通す */
+async function initClient(client: BrowserOAuthClient) {
+  const stage = isCallbackUrl(client) ? "callback" : "restore";
+  // 復元に失敗すると SDK が入口キーを消すので、先に見ておく
+  const entryKeyBefore = hasSdkEntryKey();
+  _inCallback = stage === "callback";
+  try {
+    const result = await client.init();
+    recordAuthEvent(
+      stage,
+      result?.session ? "success" : "no_session",
+      entryKeyBefore,
+    );
+    return result;
+  } catch (e) {
+    recordAuthEvent(stage, { error: e }, entryKeyBefore);
+    throw e;
+  } finally {
+    _inCallback = false;
+  }
 }
 
 function attachSession(session: OAuthSession): void {
@@ -134,7 +187,7 @@ export async function initAuth(): Promise<{
       // localhost → 127.0.0.1 へのリダイレクト中はここに来る。永久 pending で OK
       // (ページ自体が遷移するため上位の loading 表示はそのまま)。
       if (!client) return new Promise<InitResult>(() => {});
-      const result = await client.init();
+      const result = await initClient(client);
       if (result?.session) {
         attachSession(result.session);
         return { session: result.session, state: result.state };
@@ -178,7 +231,9 @@ export async function signOutCurrent(): Promise<void> {
   if (_session) {
     try {
       await _session.signOut();
+      recordAuthEvent("logout", "success");
     } catch (e) {
+      recordAuthEvent("logout", { error: e });
       console.warn("[auth] signOut failed", e);
     }
   }

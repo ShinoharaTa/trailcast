@@ -52,6 +52,8 @@ flowchart TB
 Tauri アプリ内から AT Protocol の OAuth (DPOP) フローを実行し、ユーザーの PDS に対する認可トークンを取得する。
 トークンは Tauri の Rust 側でセキュアに保持し、WebView からの XRPC リクエストに付与する。
 
+再ログインの原因を切り分けるため、認証の段階と結果の分類だけを端末内（localStorage、最大 100 件）に残す（`src/lib/auth-diagnostics.ts`）。DID・URL・トークン・例外の文言は保存せず、外部にも送らない。設定画面でコピーと消去ができる。
+
 ## カスタム Lexicon 設計 (`net.shino3.trailcast`)
 
 スレッドごとの記録項目（`thread.fields` / `post.fields`）の仕様は [custom-fields.md](./custom-fields.md) を参照。
