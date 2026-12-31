@@ -90,13 +90,14 @@ export async function verifyPostValue(
   cache: VerifyCache,
 ): Promise<VerifyOutcome> {
   const threadUri = record.value?.thread;
-  // 必須項目が無い応答は「対象外」と判断できる材料にならないので、行を変えない
-  if (typeof threadUri !== "string") {
-    return indexError(record.uri, "投稿に thread がありません");
-  }
+  const checkpointAt = record.value?.checkpointAt;
+  // 必須項目が不正な応答は「対象外」と判断できる材料にならないので、行を変えない
   const threadParts = parseAtUri(threadUri);
   if (!threadParts || threadParts.collection !== NSID_THREAD) {
-    return { status: "skipped", reason: "post.thread が不正" };
+    return indexError(record.uri, "投稿の thread が不正です");
+  }
+  if (typeof checkpointAt !== "string" || !checkpointAt) {
+    return indexError(record.uri, "投稿の checkpointAt が不正です");
   }
 
   let visibility = cache.visibility.get(threadUri);
@@ -123,11 +124,6 @@ export async function verifyPostValue(
   }
   if (visibility !== "public") {
     return { status: "skipped", reason: "Private スレッドは対象外" };
-  }
-
-  const checkpointAt = record.value?.checkpointAt;
-  if (typeof checkpointAt !== "string" || !checkpointAt) {
-    return { status: "skipped", reason: "checkpointAt が無い" };
   }
 
   return {

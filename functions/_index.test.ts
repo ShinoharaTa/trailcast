@@ -304,11 +304,20 @@ const malformedThreads: [string, object][] = [
   ["未知の visibility", { uri: ownedThread, value: { visibility: "unlisted" } }],
   ["visibility が null", { uri: ownedThread, value: { visibility: null } }],
 ];
-const malformedPosts: [Route, Target, string, object][] = [
-  ["post", "post", "空の value", { uri, value: {} }],
-  ["gc", "post", "空の value", { uri, value: {} }],
-  ["sync", "list", "空の value", { records: [{ uri, value: {} }] }],
-  ["sync", "list", "value 欠落", { records: [{ uri }] }],
+const validPost = { thread: ownedThread, checkpointAt: "2025" };
+const malformedPosts: [string, unknown][] = [
+  ["value 欠落", undefined],
+  ["空の value", {}],
+  ["thread 欠落", { ...validPost, thread: undefined }],
+  ["thread が空文字", { ...validPost, thread: "" }],
+  ["thread が数値", { ...validPost, thread: 1 }],
+  ["thread が null", { ...validPost, thread: null }],
+  ["thread が at-uri 以外", { ...validPost, thread: "https://example.org" }],
+  ["thread が別コレクション", { ...validPost, thread: uri }],
+  ["checkpointAt 欠落", { ...validPost, checkpointAt: undefined }],
+  ["checkpointAt が空文字", { ...validPost, checkpointAt: "" }],
+  ["checkpointAt が数値", { ...validPost, checkpointAt: 1 }],
+  ["checkpointAt が null", { ...validPost, checkpointAt: null }],
 ];
 const failureCases = [
   ...targets.flatMap(([route, target]) =>
@@ -316,8 +325,16 @@ const failureCases = [
   ...(["post", "sync", "gc"] as const).flatMap((route) =>
     malformedThreads.map(([name, body]) => (
       { route, target: "thread" as Target, name, fail: () => Response.json(body) }))),
-  ...malformedPosts.map(([route, target, name, body]) => (
-    { route, target, name, fail: () => Response.json(body) })),
+  ...malformedPosts.flatMap(([name, value]) => [
+    { route: "post" as Route, target: "post" as Target, name, fail: () => Response.json({ uri, value }) },
+    { route: "gc" as Route, target: "post" as Target, name, fail: () => Response.json({ uri, value }) },
+    {
+      route: "sync" as Route,
+      target: "list" as Target,
+      name,
+      fail: () => Response.json({ records: [{ uri, value }] }),
+    },
+  ]),
 ];
 
 it.each(failureCases)("$route: $target が $name なら行を変えず 502", async ({ route, target, fail }) => {
