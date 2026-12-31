@@ -312,29 +312,30 @@ export async function readTextWithin(
 interface IndexResponse {
   ok: boolean;
   status: number;
-  json(): Promise<unknown>;
+  text: string;
 }
 
 /**
  * インデックス用の外部取得。宛先は利用者の DID document しだいで変わるので、
  * リダイレクトを追わず、本文の読み取りまで含めた時間とサイズを制限する。
+ *
+ * 返すのは本文を読み切れた応答だけ。成功以外で本文まで読むのは `readableErrors`
+ * の status に限り、ほかは本文を破棄して例外にする。
  */
-async function fetchForIndex(url: string): Promise<IndexResponse> {
+async function fetchForIndex(
+  url: string,
+  readableErrors: number[] = [],
+): Promise<IndexResponse> {
   const signal = AbortSignal.timeout(INDEX_FETCH_TIMEOUT_MS);
   const res = await fetch(url, { cache: "no-store", redirect: "manual", signal });
-  if (res.status >= 300 && res.status < 400) {
+  if (!res.ok && !readableErrors.includes(res.status)) {
+    // 読まない本文を残すと接続を掴んだままになる
     void res.body?.cancel().catch(() => {});
-    throw new Error(`リダイレクトには対応していません (${res.status})`);
+    throw new Error(`応答が ${res.status} でした`);
   }
-  return {
-    ok: res.ok,
-    status: res.status,
-    async json() {
-      const text = await readTextWithin(res, INDEX_RESPONSE_MAX_BYTES, signal);
-      if (text === null) throw new Error("応答が大きすぎます");
-      return JSON.parse(text);
-    },
-  };
+  const text = await readTextWithin(res, INDEX_RESPONSE_MAX_BYTES, signal);
+  if (text === null) throw new Error("応答が大きすぎます");
+  return { ok: res.ok, status: res.status, text };
 }
 
 /** serviceEndpoint を検証して origin を返す。許可しない宛先は例外にする。 */
@@ -355,8 +356,7 @@ async function resolveIndexPds(did: string, cache: PdsCache): Promise<string> {
   const url = didDocumentUrl(did);
   if (!url) throw new Error("未対応の DID です");
   const res = await fetchForIndex(url);
-  if (!res.ok) throw new Error(`DID を解決できませんでした (${res.status})`);
-  const endpoint = findPdsEndpoint(await res.json());
+  const endpoint = findPdsEndpoint(JSON.parse(res.text));
   if (!endpoint) throw new Error("DID document に PDS がありません");
   const pds = toIndexPdsOrigin(endpoint);
   cache.set(did, pds);
@@ -364,10 +364,10 @@ async function resolveIndexPds(did: string, cache: PdsCache): Promise<string> {
 }
 
 /** 404 か、400 の RecordNotFound だけを「レコードが無い」とみなす。 */
-async function isRecordNotFound(res: IndexResponse): Promise<boolean> {
+function isRecordNotFound(res: IndexResponse): boolean {
   if (res.status === 404) return true;
   if (res.status !== 400) return false;
-  const body = (await res.json()) as { error?: unknown } | null;
+  const body = JSON.parse(res.text) as { error?: unknown } | null;
   return body?.error === "RecordNotFound";
 }
 
@@ -385,12 +385,12 @@ export async function getIndexRecord<T>(
     url.searchParams.set("repo", did);
     url.searchParams.set("collection", collection);
     url.searchParams.set("rkey", rkey);
-    const res = await fetchForIndex(url.toString());
+    const res = await fetchForIndex(url.toString(), [400, 404]);
     if (!res.ok) {
-      if (await isRecordNotFound(res)) return { status: "notFound" };
+      if (isRecordNotFound(res)) return { status: "notFound" };
       throw new Error(`PDS の応答が ${res.status} でした`);
     }
-    const data = (await res.json()) as { uri: string; cid?: string; value: T };
+    const data = JSON.parse(res.text) as { uri: string; cid?: string; value: T };
     if (data.uri !== uri) throw new Error("PDS の応答の URI が一致しません");
     if (!data.value || typeof data.value !== "object") {
       throw new Error("PDS の応答が不正です");
@@ -425,8 +425,7 @@ export async function listIndexRecords<T>(
     url.searchParams.set("limit", String(opts.limit));
     if (opts.cursor) url.searchParams.set("cursor", opts.cursor);
     const res = await fetchForIndex(url.toString());
-    if (!res.ok) throw new Error(`PDS の応答が ${res.status} でした`);
-    const data = (await res.json()) as {
+    const data = JSON.parse(res.text) as {
       records: Array<{ uri: string; cid?: string; value: T }>;
       cursor?: string;
     };

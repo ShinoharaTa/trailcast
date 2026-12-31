@@ -693,7 +693,11 @@ it.each(names)("%s: trailcast.pages.dev への POST だけを 403 にする", as
     rawContext(JSON.stringify(validInput[name]), {}, `${origin}/api/index/${name}`),
   );
   for (const origin of ["https://trailcast.pages.dev", "https://TRAILCAST.pages.dev"]) {
-    expect((await send(origin)).status).toBe(403);
+    const response = await send(origin);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: "このホストでは受け付けていません。trailcast.shino3.net からお試しください",
+    });
   }
   expect(mockFetch).not.toHaveBeenCalled();
   expect(rows()).toEqual(before);
@@ -703,5 +707,73 @@ it.each(names)("%s: trailcast.pages.dev への POST だけを 403 にする", as
     "http://localhost:8788", "http://127.0.0.1:8788",
   ]) {
     expect((await send(origin)).status).toBe(200);
+  }
+});
+
+/* ---------- レコード不在の応答・読まない本文 ---------- */
+
+const absent: [string, number, object][] = [
+  ["404", 404, {}],
+  ["RecordNotFound", 400, { error: "RecordNotFound" }],
+];
+const absentCases = goneTargets.flatMap(([route, target]) =>
+  absent.map(([name, status, body]) => ({ route, target, name, status, body })));
+
+it.each(absentCases)("$route: $target の $name も 2 MB を超えたら行を変えない", async (c) => {
+  const declared = streamOf(JSON.stringify(c.body));
+  servePds(c.target, () => new Response(declared.stream, {
+    status: c.status, headers: { "content-length": String(MAX_RESPONSE + 1) },
+  }));
+  await expectUntouched(c.route);
+  expect(declared.read.cancelled).toBe(true);
+
+  const actual = streamOf(padded(c.body, MAX_RESPONSE * 2));
+  servePds(c.target, () => new Response(actual.stream, { status: c.status }));
+  await expectUntouched(c.route);
+  expect(actual.read.cancelled).toBe(true);
+  expect(actual.read.bytes).toBeLessThan(MAX_RESPONSE * 1.5);
+});
+
+it.each(absentCases)("$route: $target の $name も本文が途中で止まれば行を変えない", async (c) => {
+  const { expire } = controlTimeout();
+  let cancelled = false;
+  servePds(c.target, () => {
+    expire();
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(JSON.stringify(c.body)));
+      },
+      cancel() { cancelled = true; },
+    }), { status: c.status });
+  });
+  await expectUntouched(c.route);
+  expect(cancelled).toBe(true);
+
+  // 通信が途中で切れた場合
+  servePds(c.target, () => new Response(new ReadableStream({
+    pull(controller) { controller.error(new TypeError("connection lost")); },
+  }), { status: c.status }));
+  await expectUntouched(c.route);
+});
+
+it.each(absentCases)("$route: $target の $name はちょうど 2 MB まで読み切れば行を消す", async (c) => {
+  servePds(c.target, () => new Response(
+    streamOf(padded(c.body, MAX_RESPONSE)).stream, { status: c.status },
+  ));
+  expect((await routes[c.route]()).status).toBe(200);
+  expect(rows()).toHaveLength(0);
+});
+
+it.each(targets)("%s: %s の読まないエラー応答は本文をすぐ破棄する", async (route, target) => {
+  // レコード取得の 400・404 だけは、不在かどうかを決めるために本文を読む
+  const codes = [302, 401, 429, 500, 503];
+  if (target !== "post" && target !== "thread") codes.push(400, 404);
+  for (const status of codes) {
+    let cancelled = false;
+    servePds(target, () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    }), { status }));
+    await expectUntouched(route);
+    expect(cancelled).toBe(true);
   }
 });

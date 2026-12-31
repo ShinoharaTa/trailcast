@@ -248,7 +248,7 @@ export function withIndexPost(
 ): Promise<Response> {
   return withDbErrors(async () => {
     if (new URL(request.url).hostname === BLOCKED_POST_HOST) {
-      return errorJson("このホストでは受け付けていません", 403);
+      return errorJson("このホストでは受け付けていません。trailcast.shino3.net からお試しください", 403);
     }
     const db = requireDb(env);
     if (db instanceof Response) return db;
