@@ -1,4 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// API の宛先は import 時に決まるので、実行環境の設定に左右されないよう先に消す
+vi.hoisted(() => {
+  delete process.env.NEXT_PUBLIC_INDEX_API_BASE;
+});
+
 import { notifyPostIndexed } from "@/lib/index-api";
 
 const POST_URI = "at://did:plc:me/net.shino3.trailcast.post/p1";
@@ -46,6 +52,26 @@ describe("notifyPostIndexed", () => {
       POST_URI,
       status,
     );
+  });
+
+  it("localStorage の参照が SecurityError でも、既定 (有効) として通知する", async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new DOMException("Access is denied", "SecurityError");
+      },
+    });
+    fetchMock.mockResolvedValue(new Response("{}", { status: 200 }));
+
+    try {
+      await expect(notifyPostIndexed(POST_URI)).resolves.toBeUndefined();
+    } finally {
+      if (original) Object.defineProperty(globalThis, "localStorage", original);
+      else Reflect.deleteProperty(globalThis, "localStorage");
+    }
+
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it("通信に失敗しても例外を投げない", async () => {

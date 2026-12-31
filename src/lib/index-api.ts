@@ -28,8 +28,9 @@ function apiUrl(path: string): string {
  * 切っていても設定画面の手動同期 (方式 C) で追いつける。
  */
 export function isWriteThroughEnabled(): boolean {
-  if (typeof localStorage === "undefined") return true;
   try {
+    // ブラウザの設定によっては参照しただけで SecurityError になるので try の中で見る
+    if (typeof localStorage === "undefined") return true;
     return localStorage.getItem(WRITE_THROUGH_KEY) !== "0";
   } catch {
     return true;
