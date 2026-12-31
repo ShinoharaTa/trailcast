@@ -1,4 +1,4 @@
-import { getAgent, getMyDid } from "@/lib/atp-agent";
+import { getAgent, getMyDid, getOptionalAgent } from "@/lib/atp-agent";
 import {
   NSID_THREAD,
   NSID_POST,
@@ -164,14 +164,18 @@ export async function deleteThread(rkey: string): Promise<void> {
  * 1 スレッドの表示で走査する repo の上限 (所有者を含む)。
  *
  * Public スレッドには誰でも投稿できるため、参加者が際限なく増えると閲覧側の
- * リクエストがその数だけ増える。インデックス上の投稿数が多い順に採用して
- * 打ち切る。ここに引っかかるほど参加者が増えたら、repo 走査ではなく
+ * リクエストがその数だけ増える。閲覧者自身を最優先し、残りはインデックス上の
+ * 投稿数が多い順に採用して打ち切る。ここに引っかかるほど参加者が増えたら、repo 走査ではなく
  * インデックスを一覧として信用する方式に切り替える必要がある。
  */
 const MAX_PARTICIPANT_REPOS = 25;
 
 /**
- * 共有インデックスから、このスレッドに投稿している DID を投稿数の多い順に返す。
+ * 所有者以外に読むべき repo の DID を返す。ログイン中の閲覧者自身 (所有者でない
+ * とき) を先頭に、共有インデックスで見つかった投稿者を投稿数の多い順に並べる。
+ *
+ * 閲覧者自身をインデックスに頼らず加えるのは、初回投稿の直後 (登録が間に合って
+ * いない) や自動登録が OFF のときに、自分の投稿が見えなくなるのを防ぐため。
  *
  * インデックスを「投稿一覧」ではなく **参加者の発見** にだけ使うのが要点。
  * 一覧そのものを信用すると (a) インデックスの取りこぼしがそのまま表示の欠落に
@@ -182,20 +186,26 @@ async function discoverParticipantDids(
   threadUri: string,
   ownerDid: string,
 ): Promise<string[]> {
+  const viewerDid = getOptionalAgent()?.did;
+  const selfDids = viewerDid && viewerDid !== ownerDid ? [viewerDid] : [];
+
   const refs = await listIndexedPostRefs(threadUri);
-  // インデックスが空 / 到達不能なら所有者だけ = 従来の挙動。
+  // インデックスが空 / 到達不能なら所有者と閲覧者自身だけを読む。
   // Private スレッドはインデックス対象外なので常にこの経路になる。
-  if (!refs || refs.length === 0) return [];
+  if (!refs || refs.length === 0) return selfDids;
 
   const countByDid = new Map<string, number>();
   for (const r of refs) {
-    if (r.author_did === ownerDid) continue;
+    if (r.author_did === ownerDid || r.author_did === viewerDid) continue;
     countByDid.set(r.author_did, (countByDid.get(r.author_did) ?? 0) + 1);
   }
 
-  const sorted = [...countByDid.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([did]) => did);
+  const sorted = [
+    ...selfDids,
+    ...[...countByDid.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([did]) => did),
+  ];
 
   // 所有者の分を 1 枠使う
   const limit = MAX_PARTICIPANT_REPOS - 1;
@@ -213,7 +223,8 @@ async function discoverParticipantDids(
  *
  * Public スレッドでは投稿が参加者それぞれの repo に分散するため、共有
  * インデックスで参加者の DID を割り出し、各 repo を読んでマージする。
- * インデックスが使えないときは所有者の repo だけを読む従来動作に戻る。
+ * ログイン中の閲覧者自身の repo は、インデックスに無くても必ず読む。
+ * インデックスが使えないときは所有者 (と閲覧者自身) の repo だけを読む。
  */
 export async function listPostsForThread(
   threadUri: string,
@@ -233,9 +244,15 @@ export async function listPostsForThread(
     ),
   ]);
 
+  // 同じ投稿が複数の repo の結果に入っていても 1 件にする (先に出たものを残す)
+  const seenUris = new Set<string>();
   return [ownerRecords, ...participantRecords]
     .flat()
-    .filter((r) => r.value.thread === threadUri)
+    .filter((r) => {
+      if (r.value.thread !== threadUri || seenUris.has(r.uri)) return false;
+      seenUris.add(r.uri);
+      return true;
+    })
     .map((r) => {
       const { rkey } = parseAtUri(r.uri);
       return { ...r.value, uri: r.uri, cid: r.cid, rkey };

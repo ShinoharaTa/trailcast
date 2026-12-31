@@ -56,11 +56,16 @@ export function setWriteThroughEnabled(enabled: boolean): void {
 export async function notifyPostIndexed(postUri: string): Promise<void> {
   if (!isWriteThroughEnabled()) return;
   try {
-    await fetch(apiUrl("/api/index/post"), {
+    const res = await fetch(apiUrl("/api/index/post"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ postUri }),
+      // 投稿直後にページを離れても通知を送り切る
+      keepalive: true,
     });
+    if (!res.ok) {
+      console.warn("[index] write-through failed", postUri, res.status);
+    }
   } catch (e) {
     console.warn("[index] write-through failed", postUri, e);
   }
