@@ -105,7 +105,6 @@ interface SyncPageResponse extends SyncProgress {
   done: boolean;
   cursor?: string;
   startedAt?: string;
-  postCount?: number;
 }
 
 /**
@@ -116,8 +115,7 @@ interface SyncPageResponse extends SyncProgress {
  * `onProgress` に累計を渡すので、そのまま進捗表示に使える。
  *
  * 世代管理のため 1 ページ目でサーバが発行した `startedAt` を echo する。
- * 途中で中断した場合はサーバ側の GC が走らないので、インデックスが
- * 欠けた状態にはならない (次に完走したときに整合する)。
+ * 走査件数の進捗は GC 中も保持し、GC の完了まで成功を返さない。
  */
 export async function syncIndex(
   did: string,
@@ -128,12 +126,11 @@ export async function syncIndex(
   let cursor: string | undefined;
   let startedAt: string | undefined;
 
-  // 5000 件で打ち切る安全弁 (listAllRecordsViaPds と同じ考え方)
-  for (let page = 0; page < 50; page++) {
+  async function requestPage(body: object): Promise<Response> {
     const res = await fetch(apiUrl("/api/index/sync"), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ did, cursor, startedAt }),
+      body: JSON.stringify(body),
       signal,
     });
     if (!res.ok) {
@@ -142,20 +139,35 @@ export async function syncIndex(
       } | null;
       throw new Error(body?.error ?? `同期に失敗しました (${res.status})`);
     }
+    return res;
+  }
+
+  const interrupted = new Error("同期が途中で止まりました。もう一度同期してください");
+  // 走査は 100 件、GC は 20 件ずつ、それぞれ最大 5000 件。
+  for (let page = 0; page < 50; page++) {
+    const res = await requestPage({ did, cursor, startedAt });
     const data = (await res.json()) as SyncPageResponse;
+    if (typeof data.startedAt !== "string" || !data.startedAt) throw interrupted;
+    startedAt = data.startedAt;
 
     total.scanned += data.scanned;
     total.indexed += data.indexed;
     total.skipped += data.skipped;
     onProgress?.({ ...total });
 
-    if (data.done) return total;
+    if (data.done === true) {
+      for (let batch = 0; batch < 250; batch++) {
+        const response = await requestPage({ did, phase: "gc", startedAt });
+        const gc = (await response.json()) as { done: boolean };
+        if (gc.done === true) return total;
+        if (gc.done !== false) throw interrupted;
+      }
+      throw interrupted;
+    }
     cursor = data.cursor;
-    startedAt = data.startedAt;
-    if (!cursor) return total;
+    if (typeof cursor !== "string" || !cursor) throw interrupted;
   }
-
-  return total;
+  throw interrupted;
 }
 
 export interface IndexedPostRef {

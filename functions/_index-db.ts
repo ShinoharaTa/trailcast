@@ -55,7 +55,7 @@ export async function verifyPostUri(
     return { status: "error", reason: `not a ${NSID_POST} uri` };
   }
 
-  let record: { cid: string; value: PostRecord } | null;
+  let record: { uri: string; cid: string; value: PostRecord } | null;
   try {
     record = await getRecord<PostRecord>(parts.repo, NSID_POST, parts.rkey);
   } catch (e) {
@@ -64,11 +64,10 @@ export async function verifyPostUri(
   // getRecord は 404 も null で返す。存在しない = PDS 上で削除済み。
   if (!record) return { status: "gone" };
 
-  return verifyPostValue(
-    { uri: postUri, cid: record.cid, value: record.value },
-    parts.repo,
-    threadVisibilityCache,
-  );
+  if (record.uri !== postUri) {
+    return { status: "error", reason: "PDS の投稿 URI が一致しません" };
+  }
+  return verifyPostValue(record, parts.repo, threadVisibilityCache);
 }
 
 /**
@@ -144,6 +143,7 @@ export function upsertStatement(db: D1Database, row: PostIndexRow, indexedAt: st
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(post_uri) DO UPDATE SET
          thread_uri    = excluded.thread_uri,
+         author_did    = excluded.author_did,
          cid           = excluded.cid,
          checkpoint_at = excluded.checkpoint_at,
          indexed_at    = excluded.indexed_at`,

@@ -6,14 +6,10 @@
  * 1 リクエスト = 1 ページとし、`cursor` が返る限りクライアントが呼び直す。
  * これがそのまま設定画面の進捗表示になる。
  *
- * 世代管理:
- *   最初の呼び出し (cursor 無し) で `startedAt` を発行し、以降クライアントが
- *   echo する。全ページを走り切った時点で `indexed_at < startedAt` の行を消す。
- *   PDS 側で削除された post、Private に変更されたスレッドの post がこれで落ちる。
- *   途中で中断した場合は消さないので、インデックスが欠けることはない。
+ * 走査後に { did, phase: "gc", startedAt } で古い行を個別に再確認する。
  */
 
-import { NSID_POST, listRecords, type PostRecord } from "../../_atproto";
+import { NSID_POST, isIndexDid, parseAtUri, listRecords, type PostRecord } from "../../_atproto";
 import {
   deleteStatement,
   errorJson,
@@ -23,8 +19,9 @@ import {
   withDbErrors,
   upsertStatement,
   verifyPostValue,
+  verifyPostUri,
 } from "../../_index-db";
-import type { D1PreparedStatement, PagesFunctionContext } from "../../_types";
+import type { D1Database, D1PreparedStatement, PagesFunctionContext } from "../../_types";
 
 const PAGE_SIZE = 100;
 
@@ -37,24 +34,27 @@ async function handleSync(ctx: PagesFunctionContext): Promise<Response> {
   const db = requireDb(ctx.env);
   if (db instanceof Response) return db;
 
-  let body: { did?: unknown; cursor?: unknown; startedAt?: unknown };
+  let body: { phase?: unknown; did?: unknown; cursor?: unknown; startedAt?: unknown };
   try {
     body = (await ctx.request.json()) as typeof body;
   } catch {
     return errorJson("JSON ボディを読めませんでした", 400);
   }
 
-  const did = body.did;
-  if (typeof did !== "string" || !did.startsWith("did:")) {
+  const did = body?.did;
+  if (!isIndexDid(did)) {
     return errorJson("did が必要です", 400);
   }
   const cursor = typeof body.cursor === "string" ? body.cursor : undefined;
-  // 1 ページ目でだけサーバが発行する。以降はクライアントの echo を信用してよい
-  // (世代 GC の閾値にしか使わず、古すぎる値は単に GC が効かないだけで害が無い)
-  const startedAt =
-    cursor && typeof body.startedAt === "string"
-      ? body.startedAt
-      : new Date().toISOString();
+  const gc = body.phase === "gc";
+  const now = Date.now();
+  let startedAt = new Date(now).toISOString();
+  if (gc || cursor) {
+    const time = typeof body.startedAt === "string" ? Date.parse(body.startedAt) : NaN;
+    if (!Number.isFinite(time)) return errorJson("startedAt が不正です", 400);
+    startedAt = new Date(Math.min(time, now)).toISOString();
+  }
+  if (gc) return collectGarbage(db, did, startedAt);
 
   const page = await listRecords<PostRecord>(did, NSID_POST, {
     limit: PAGE_SIZE,
@@ -71,11 +71,13 @@ async function handleSync(ctx: PagesFunctionContext): Promise<Response> {
   let skipped = 0;
 
   for (const record of page.records) {
+    const parts = parseAtUri(record.uri);
+    if (parts?.repo !== did || parts.collection !== NSID_POST) continue;
     const outcome = await verifyPostValue(record, did, threadVisibility);
     if (outcome.status === "indexed") {
       statements.push(upsertStatement(db, outcome.row, indexedAt));
       indexed++;
-    } else {
+    } else if (outcome.status === "skipped") {
       // Private スレッド等。既存行が残っていれば落とす
       statements.push(deleteStatement(db, record.uri));
       skipped++;
@@ -84,46 +86,61 @@ async function handleSync(ctx: PagesFunctionContext): Promise<Response> {
 
   if (statements.length > 0) await db.batch(statements);
 
-  // レコード 0 件で cursor だけ返る PDS もあるので、そちらも終端として扱う
-  const done = !page.cursor || page.records.length === 0;
-
-  if (done) {
-    await db
-      .prepare(
-        "DELETE FROM post_index WHERE author_did = ? AND indexed_at < ?",
-      )
-      .bind(did, startedAt)
-      .run();
-
-    const row = await db
-      .prepare(
-        "SELECT COUNT(*) AS n FROM post_index WHERE author_did = ?",
-      )
-      .bind(did)
-      .first<{ n: number }>();
-    const postCount = row?.n ?? 0;
-
-    await db
-      .prepare(
-        `INSERT INTO sync_state (author_did, last_synced_at, post_count)
-         VALUES (?, ?, ?)
-         ON CONFLICT(author_did) DO UPDATE SET
-           last_synced_at = excluded.last_synced_at,
-           post_count     = excluded.post_count`,
-      )
-      .bind(did, indexedAt, postCount)
-      .run();
-
-    return json({ did, done: true, scanned: page.records.length, indexed, skipped, postCount });
-  }
-
   return json({
     did,
-    done: false,
+    done: !page.cursor || page.records.length === 0,
     scanned: page.records.length,
     indexed,
     skipped,
     cursor: page.cursor,
     startedAt,
   });
-};
+}
+
+async function collectGarbage(db: D1Database, did: string, startedAt: string) {
+  const stale = db.prepare(
+    `SELECT post_uri FROM post_index WHERE author_did = ? AND indexed_at < ?
+     ORDER BY indexed_at LIMIT 20`,
+  ).bind(did, startedAt);
+  const { results } = await stale.all<{ post_uri: string }>();
+  const visibility = new Map<string, string | null>();
+  const statements: D1PreparedStatement[] = [];
+
+  // 全件の確認が済むまで書き込まず、エラー時にはこのバッチを丸ごと保留する。
+  for (const { post_uri } of results) {
+    if (parseAtUri(post_uri)?.repo !== did) {
+      return errorJson("投稿 URI と著者が一致しません", 502);
+    }
+    const outcome = await verifyPostUri(post_uri, visibility);
+    if (outcome.status === "error") return errorJson(outcome.reason, 502);
+    statements.push(
+      outcome.status === "indexed"
+        ? upsertStatement(db, outcome.row, new Date().toISOString())
+        : db.prepare("DELETE FROM post_index WHERE post_uri = ? AND indexed_at < ?")
+            .bind(post_uri, startedAt),
+    );
+  }
+  if (statements.length) await db.batch(statements);
+  if (await stale.first()) return json({ did, done: false });
+
+  const row = await db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM post_index WHERE author_did = ?",
+    )
+    .bind(did)
+    .first<{ n: number }>();
+  const postCount = row?.n ?? 0;
+
+  await db
+    .prepare(
+      `INSERT INTO sync_state (author_did, last_synced_at, post_count)
+       VALUES (?, ?, ?)
+       ON CONFLICT(author_did) DO UPDATE SET
+         last_synced_at = MAX(sync_state.last_synced_at, excluded.last_synced_at),
+         post_count     = excluded.post_count`,
+    )
+    .bind(did, startedAt, postCount)
+    .run();
+
+  return json({ did, done: true, postCount });
+}
