@@ -5,6 +5,7 @@
  * まだ一度も同期していなければ lastSyncedAt は null。
  */
 
+import { isIndexDid } from "../../_atproto";
 import {
   errorJson,
   json,
@@ -24,7 +25,7 @@ async function handleStatus(ctx: PagesFunctionContext): Promise<Response> {
   if (db instanceof Response) return db;
 
   const did = new URL(ctx.request.url).searchParams.get("did") ?? "";
-  if (!did.startsWith("did:")) return errorJson("did が必要です", 400);
+  if (!isIndexDid(did)) return errorJson("did が必要です", 400);
 
   const state = await db
     .prepare(

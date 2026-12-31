@@ -9,6 +9,7 @@
  * PDS 上に無ければ (= 削除済み) インデックスからも消すので、削除の伝播も兼ねる。
  */
 
+import { NSID_POST, parseAtUri } from "../../_atproto";
 import {
   deleteStatement,
   errorJson,
@@ -41,6 +42,9 @@ async function handlePost(ctx: PagesFunctionContext): Promise<Response> {
     return errorJson("postUri が必要です", 400);
   }
 
+  if (parseAtUri(postUri)?.collection !== NSID_POST) {
+    return errorJson("postUri が不正です", 400);
+  }
   const outcome = await verifyPostUri(postUri);
 
   switch (outcome.status) {
@@ -59,6 +63,6 @@ async function handlePost(ctx: PagesFunctionContext): Promise<Response> {
       return json({ postUri, indexed: false, reason: outcome.reason });
 
     case "error":
-      return errorJson(outcome.reason, 400);
+      return errorJson(outcome.reason, 502);
   }
 };

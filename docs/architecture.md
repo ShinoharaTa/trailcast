@@ -187,10 +187,15 @@ Firehose の常時購読は採らない。Workers は長時間接続に向かず
 |---|---|
 | `GET /api/index/thread?uri=` | スレッドに紐づく post の at-uri を `checkpoint_at` 昇順で返す |
 | `POST /api/index/post` | 1 件を検証して upsert。PDS 上に無ければ行を削除（削除の伝播） |
-| `POST /api/index/sync` | 指定 repo を 1 ページずつ走査して upsert。cursor を返すのでクライアントが回す |
+| `POST /api/index/sync` | 指定 repo を 1 ページずつ走査し、走査後に同じ API で GC を行う |
 | `GET /api/index/status?did=` | 最終同期日時・インデックス件数 |
 
-同期の世代管理は、1 ページ目でサーバが発行する `startedAt` をクライアントが echo し、全ページを走り切った時点で `indexed_at < startedAt` の行を消すことで行う。途中で中断した場合は消さないので、インデックスが欠けることはない。
+同期はクライアントが次の 2 段階で進める。投稿の URI は要求した DID・コレクション・有効なレコードキーと照合する。
+
+1. **走査**。初回にサーバが発行した `startedAt` と次の `cursor` を送り、`done: true` まで続ける。走査の終了時点では古い行を一括削除せず、同期日時も更新しない。
+2. **GC**。`{ did, phase: "gc", startedAt }` を送る。サーバは開始時刻を現在時刻以下に制限し、同じ著者の `indexed_at < startedAt` の行を古い順に最大 20 件ずつ PDS で再確認する。公開対象は更新し、削除済み・対象外だけを削除する。検証エラー時はその回の変更を保留し、502 を返す。残りがあればクライアントが再度 GC を呼ぶ。残りがなくなった時点で初めて `sync_state` を更新し、`done: true` と `postCount` を返す。
+
+ページ上限到達や継続に必要な情報の欠落は同期の中断として扱う。
 
 ## 未確定事項
 

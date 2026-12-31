@@ -7,7 +7,7 @@ export default defineConfig({
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "functions/**/*.test.ts"],
     // 日付キーはブラウザのローカル時刻で作るので、テストは JST に固定する (record-mode.md §3.4)
     env: { TZ: "Asia/Tokyo" },
   },

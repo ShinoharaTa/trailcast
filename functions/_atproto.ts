@@ -50,13 +50,29 @@ export interface AtUriParts {
   rkey: string;
 }
 
+export function isIndexDid(did: unknown): did is string {
+  if (typeof did !== "string") return false;
+  if (/^did:plc:[a-z2-7]{24}$/.test(did)) return true;
+  if (!did.startsWith("did:web:")) return false;
+
+  const host = did.slice("did:web:".length);
+  const labels = host.split(".");
+  // 数値・16 進数の末尾ラベルは URL が IPv4 として解釈し得る。
+  return host.length <= 253 && labels.length >= 2 &&
+    !/^(localhost|[0-9]+|0x[0-9a-f]*)$/i.test(labels[labels.length - 1]) &&
+    labels.every((label) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
+}
+
 /** `at://<repo>/<collection>/<rkey>` を分解する。形が違えば null。 */
 export function parseAtUri(uri: string): AtUriParts | null {
   if (typeof uri !== "string" || !uri.startsWith("at://")) return null;
   const parts = uri.slice("at://".length).split("/");
   if (parts.length !== 3) return null;
   const [repo, collection, rkey] = parts;
-  if (!repo || !collection || !rkey) return null;
+  if (!isIndexDid(repo) || !collection) return null;
+  if (rkey === "." || rkey === ".." || !/^[A-Za-z0-9._:~-]{1,512}$/.test(rkey)) {
+    return null;
+  }
   return { repo, collection, rkey };
 }
 
