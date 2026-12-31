@@ -54,7 +54,7 @@ const signedOut = {
 // 削除やログアウト後に遅れて返ったプロフィールで認証状態を戻さない。
 let revision = 0;
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   ...signedOut,
   isLoading: true,
 
@@ -75,7 +75,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   restore: async () => {
     const attempt = ++revision;
-    set({ ...signedOut, isLoading: true });
+    set({ ...signedOut, isLoading: true, needsRetry: get().needsRetry });
     try {
       const info = await initAuth();
       if (revision !== attempt) return;
@@ -85,7 +85,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       }
       const handle = await fetchHandleForCurrentSession(info.did);
       if (revision !== attempt) return;
-      set({ did: info.did, handle, isAuthenticated: true, isLoading: false });
+      set({ needsRetry: false, did: info.did, handle, isAuthenticated: true, isLoading: false });
     } catch {
       if (revision === attempt) set({ ...signedOut, needsRetry: true });
     }
@@ -108,7 +108,7 @@ onSessionLost(() => {
 export function watchAuthReconnect() {
   const retry = () => {
     const state = useAuthStore.getState();
-    if (state.needsRetry) void state.restore();
+    if (state.needsRetry && !state.isLoading) void state.restore();
   };
   window.addEventListener("online", retry);
   return () => window.removeEventListener("online", retry);

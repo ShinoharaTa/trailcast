@@ -874,3 +874,56 @@ it("0.3.41 の IndexedDB v1 から鍵とセッションを読み、通信断の�
     await client?.dispose();
   }
 });
+
+describe("復元を続けられない場合の閲覧と再ログイン", () => {
+  it("未ログインで metadata が 500 なら再試行を強制しない", async () => {
+    storage.delete(SUB_KEY);
+    sdk.load.mockRejectedValue(new TypeError("Failed to fetch client metadata: 500"));
+    const tab = await openTab();
+    await tab.store.getState().restore();
+    expect(tab.store.getState()).toMatchObject({
+      needsRetry: false, needsLogin: false, isAuthenticated: false, isLoading: false,
+    });
+  });
+
+  it("再試行をやめると両方のキーを消し、online でも復元しない", async () => {
+    storage.set("trailcast:last-did", DID);
+    sdk.load.mockRejectedValue(new Error("invalid_client"));
+    const tab = await openTab();
+    await tab.store.getState().restore();
+    expect(tab.store.getState().needsRetry).toBe(true);
+    await tab.store.getState().logout();
+    tab.win.dispatchEvent(new Event("online"));
+    expect(sdk.load).toHaveBeenCalledTimes(1);
+    expect(storage.has("trailcast:last-did")).toBe(false);
+    expect(storage.has(SUB_KEY)).toBe(false);
+    expect(tab.store.getState().needsRetry).toBe(false);
+  });
+
+  it.each([400, 503])("HTTP %i の応答本文が途切れてもセッションを残す", async (status) => {
+    const cause = new TypeError("Failed to fetch");
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"error":'));
+      },
+      pull(controller) {
+        controller.error(cause);
+      },
+    });
+    fetchMock.mockResolvedValue(new Response(body, {
+      status, headers: { "DPoP-Nonce": "test", "Content-Type": "application/json" },
+    }));
+    const sessions = new Map<string, unknown>([[DID, expiredSession()]]);
+    const client = mockClient(async () => ({ session: fakeSession() }));
+    const tab = await openTab();
+    await tab.store.getState().restore();
+    const getter = sessionGetter(sessions, async () => {
+      const response = await client.hooks.fetch!("https://issuer.example.com/");
+      return response.json();
+    }, client.hooks, noLock);
+    await expect(getter.getSession(DID as never)).rejects.toMatchObject({ cause });
+    expect(sessions.has(DID)).toBe(true);
+    expect(tab.store.getState().isAuthenticated).toBe(true);
+    expect(storage.get("trailcast:last-did")).toBe(DID);
+  });
+});

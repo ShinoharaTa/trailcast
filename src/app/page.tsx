@@ -20,7 +20,7 @@ const AUTH_REQUIRED_SCREENS: ReadonlySet<ScreenId> = new Set<ScreenId>([
 
 export default function Page() {
   const { currentScreen, params, navigate } = useNavigation();
-  const { isAuthenticated, isLoading, needsRetry, needsLogin, restore } = useAuthStore();
+  const { isAuthenticated, isLoading, needsRetry, needsLogin, restore, logout } = useAuthStore();
 
   useEffect(() => {
     void restore();
@@ -29,19 +29,40 @@ export default function Page() {
 
   const nav = { navigate, params };
 
-  if (needsRetry) {
-    return (
-      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 px-5">
-        <p role="status" className="text-sm text-white/70">
-          ログイン状態を確認できませんでした。
-        </p>
-        <button
-          type="button"
-          onClick={restore}
-          className="rounded-xl bg-indigo-500 px-5 py-3 text-sm font-bold text-white hover:brightness-110"
-        >
-          接続を再試行
+  const publicView = currentScreen === "thread-detail" || currentScreen === "user-profile";
+  const loginAgain = () => {
+    void logout();
+    navigate("login", {}, { replace: currentScreen === "auth-callback" });
+  };
+  const notice = (
+    <>
+      <p role="status" className="text-sm text-white/75">
+        {needsRetry
+          ? "ログイン状態を確認できませんでした。通信状況を確認して、もう一度お試しください。"
+          : "もう一度ログインしてください。"}
+      </p>
+      <div className="flex shrink-0 items-center gap-3 text-sm font-semibold">
+        {needsRetry && (
+          <button
+            type="button"
+            onClick={restore}
+            disabled={isLoading}
+            className="rounded-xl bg-indigo-500 px-4 py-3 text-white disabled:opacity-50"
+          >
+            もう一度試す
+          </button>
+        )}
+        <button type="button" onClick={loginAgain} className="px-2 py-3 text-indigo-300">
+          ログインし直す
         </button>
+      </div>
+    </>
+  );
+
+  if (needsRetry && !publicView && currentScreen !== "login") {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-sm flex-col items-center justify-center gap-4 px-5 text-center">
+        {notice}
       </main>
     );
   }
@@ -56,7 +77,7 @@ export default function Page() {
     );
   }
 
-  if (isLoading) {
+  if (isLoading && !needsRetry) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="flex flex-col items-center gap-3">
@@ -68,7 +89,7 @@ export default function Page() {
   }
 
   // /login を直接叩いたときは常にログインフォーム
-  if (needsLogin || currentScreen === "login") {
+  if (currentScreen === "login" || (needsLogin && !publicView)) {
     return (
       <main>
         <LoginScreen {...nav} />
@@ -87,6 +108,13 @@ export default function Page() {
 
   return (
     <main>
+      {publicView && (needsRetry || needsLogin) && (
+        <aside className="border-b border-white/10 bg-white/5 px-4 pb-3 pt-16">
+          <div className="mx-auto flex max-w-3xl flex-col items-center gap-2 sm:flex-row sm:justify-between sm:gap-5">
+            {notice}
+          </div>
+        </aside>
+      )}
       {currentScreen === "home" && <HomeScreen {...nav} />}
       {currentScreen === "thread-create" && <ThreadCreateScreen {...nav} />}
       {currentScreen === "thread-detail" && <ThreadDetailScreen {...nav} />}

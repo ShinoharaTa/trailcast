@@ -157,11 +157,15 @@ async function getOAuthClient(): Promise<BrowserOAuthClient | null> {
       responseMode: query.has("state") && (query.has("code") || query.has("error"))
         ? "query"
         : "fragment",
-      // SessionGetter はデータ破損を示す裸の TypeError を削除対象にする。
+      // SessionGetter はデータ破損を示すそのままの TypeError を削除対象にする。
       // fetch 由来のものは issuer 解決を含む全経路で区別する。
       fetch: async (input, init) => {
         try {
-          return await fetch(input, init);
+          const response = await fetch(input, init);
+          if (!response.body) return response;
+          // ヘッダー受信後の切断も SDK が JSON を読む前に捕捉する。
+          const body = await response.arrayBuffer();
+          return new Response(body, response);
         } catch (cause) {
           if (cause instanceof TypeError) throw new Error("OAuth network failure", { cause });
           throw cause;
@@ -200,7 +204,13 @@ function isCallbackUrl(client: BrowserOAuthClient): boolean {
 
 async function initialize(): Promise<InitResult> {
   const started = generation;
-  const client = await getOAuthClient();
+  const client = await getOAuthClient().catch((error) => {
+    // 未ログインの閲覧者は metadata を取得できなくても公開ページを読める。
+    if (readDid(LAST_DID) || hasSdkEntryKey() ||
+        window.location.pathname === "/auth/callback") throw error;
+    return undefined;
+  });
+  if (client === undefined) return null;
   if (!client) return new Promise<never>(() => {});
   if (started !== generation) return null;
 
@@ -323,7 +333,13 @@ export async function signOutCurrent(): Promise<void> {
   const entryKeyBefore = hasSdkEntryKey();
   generation++;
   detachSession();
-  forget(session?.sub ?? readDid(LAST_DID) ?? readDid(SDK_ENTRY_KEY));
+  if (session) {
+    forget(session.sub);
+  } else {
+    // 復元を中止した場合は、移行途中で異なる DID が残っていても両方消す。
+    forget(readDid(SDK_ENTRY_KEY));
+    forget(readDid(LAST_DID));
+  }
   if (session) {
     try {
       await session.signOut();
