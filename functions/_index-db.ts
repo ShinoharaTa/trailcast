@@ -15,6 +15,7 @@ import {
   NSID_POST,
   NSID_THREAD,
   getIndexRecord,
+  indexError,
   parseAtUri,
   type PdsCache,
   type PostRecord,
@@ -63,9 +64,9 @@ export async function verifyPostUri(
   cache: VerifyCache,
 ): Promise<VerifyOutcome> {
   const parts = parseAtUri(postUri);
-  if (!parts) return { status: "error", reason: "invalid at-uri" };
+  if (!parts) return { status: "error", reason: "投稿 URI が不正です" };
   if (parts.collection !== NSID_POST) {
-    return { status: "error", reason: `not a ${NSID_POST} uri` };
+    return { status: "error", reason: "投稿 URI が不正です" };
   }
 
   const result = await getIndexRecord<PostRecord>(
@@ -76,10 +77,6 @@ export async function verifyPostUri(
   );
   if (result.status === "error") return result;
   if (result.status === "notFound") return { status: "gone" };
-
-  if (result.record.uri !== postUri) {
-    return { status: "error", reason: "PDS の投稿 URI が一致しません" };
-  }
   return verifyPostValue(result.record, parts.repo, cache);
 }
 
@@ -93,6 +90,10 @@ export async function verifyPostValue(
   cache: VerifyCache,
 ): Promise<VerifyOutcome> {
   const threadUri = record.value?.thread;
+  // 必須項目が無い応答は「対象外」と判断できる材料にならないので、行を変えない
+  if (typeof threadUri !== "string") {
+    return indexError(record.uri, "投稿に thread がありません");
+  }
   const threadParts = parseAtUri(threadUri);
   if (!threadParts || threadParts.collection !== NSID_THREAD) {
     return { status: "skipped", reason: "post.thread が不正" };
@@ -107,8 +108,14 @@ export async function verifyPostValue(
       cache.pds,
     );
     if (thread.status === "error") return thread;
-    visibility =
-      thread.status === "found" ? (thread.record.value.visibility ?? null) : null;
+    if (thread.status === "found") {
+      visibility = thread.record.value.visibility;
+      if (visibility !== "public" && visibility !== "private") {
+        return indexError(threadUri, "スレッドの visibility が不正です");
+      }
+    } else {
+      visibility = null;
+    }
     cache.visibility.set(threadUri, visibility);
   }
   if (visibility === null) {

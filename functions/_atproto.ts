@@ -255,6 +255,16 @@ export type IndexRecordsResult<T> =
   | { status: "found"; records: RepoRecord<T>[]; cursor?: string }
   | { status: "error"; reason: string };
 
+/** 設定画面にそのまま出る文言。英語の例外も混ざる原因の詳細は、ログにだけ残す。 */
+const INDEX_ERROR_REASON =
+  "PDS から情報を取得できませんでした。時間をおいて再度お試しください";
+
+export function indexError(uri: string, cause: unknown): { status: "error"; reason: string } {
+  const message = cause instanceof Error ? cause.message : String(cause);
+  console.error("[index] PDS error", uri, message);
+  return { status: "error", reason: INDEX_ERROR_REASON };
+}
+
 /** インデックス用の DID 解決。失敗しても別の PDS へは逃がさず例外にする。 */
 async function resolveIndexPds(did: string, cache: PdsCache): Promise<string> {
   const cached = cache.get(did);
@@ -284,6 +294,7 @@ export async function getIndexRecord<T>(
   rkey: string,
   cache: PdsCache,
 ): Promise<IndexRecordResult<T>> {
+  const uri = `at://${did}/${collection}/${rkey}`;
   try {
     const pds = await resolveIndexPds(did, cache);
     const url = new URL("/xrpc/com.atproto.repo.getRecord", pds);
@@ -296,15 +307,16 @@ export async function getIndexRecord<T>(
       throw new Error(`PDS の応答が ${res.status} でした`);
     }
     const data = (await res.json()) as { uri: string; cid?: string; value: T };
-    if (typeof data.uri !== "string" || !data.value || typeof data.value !== "object") {
+    if (data.uri !== uri) throw new Error("PDS の応答の URI が一致しません");
+    if (!data.value || typeof data.value !== "object") {
       throw new Error("PDS の応答が不正です");
     }
     return {
       status: "found",
-      record: { uri: data.uri, cid: data.cid ?? "", value: data.value },
+      record: { uri, cid: data.cid ?? "", value: data.value },
     };
   } catch (e) {
-    return { status: "error", reason: `getRecord failed: ${String(e)}` };
+    return indexError(uri, e);
   }
 }
 
@@ -347,6 +359,6 @@ export async function listIndexRecords<T>(
       cursor: data.cursor,
     };
   } catch (e) {
-    return { status: "error", reason: `listRecords failed: ${String(e)}` };
+    return indexError(`at://${did}/${collection}`, e);
   }
 }

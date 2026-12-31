@@ -57,6 +57,8 @@ function insert(key = "key") {
     `at://${did}/${NSID_POST}/${key}`, thread, did, "old", "2024", "2024",
   );
 }
+/** 直前の処理と同じミリ秒でも GC の対象になるよう、全行を古くする。 */
+const ageRows = () => sql.exec("UPDATE post_index SET indexed_at = '2024'");
 const rows = () => sql.prepare("SELECT * FROM post_index").all();
 const state = () => sql.prepare("SELECT * FROM sync_state").get();
 const didDocument = () => Response.json({
@@ -78,10 +80,12 @@ beforeEach(() => {
   sql.exec(readFileSync("db/schema.sql", "utf8"));
   insert();
   mockFetch.mockReset();
+  vi.spyOn(console, "error").mockImplementation(() => {});
   vi.stubGlobal("fetch", mockFetch);
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   sql.close();
 });
 
@@ -289,13 +293,41 @@ const targets: [Route, Target][] = [
   ["sync", "did"], ["sync", "list"], ["sync", "threadDid"], ["sync", "thread"],
   ["gc", "did"], ["gc", "post"], ["gc", "threadDid"], ["gc", "thread"],
 ];
-const failureCases = targets.flatMap(([route, target]) =>
-  failures.map(([name, fail]) => ({ route, target, name, fail })));
+const malformedThreads: [string, object][] = [
+  ["value 欠落", { uri: ownedThread }],
+  ["value が null", { uri: ownedThread, value: null }],
+  ["value が文字列", { uri: ownedThread, value: "public" }],
+  ["value が配列", { uri: ownedThread, value: [] }],
+  ["空の value", { uri: ownedThread, value: {} }],
+  ["URI 不一致", { uri: ownedThread + "2", value: { visibility: "public" } }],
+  ["URI 欠落", { value: { visibility: "private" } }],
+  ["未知の visibility", { uri: ownedThread, value: { visibility: "unlisted" } }],
+  ["visibility が null", { uri: ownedThread, value: { visibility: null } }],
+];
+const malformedPosts: [Route, Target, string, object][] = [
+  ["post", "post", "空の value", { uri, value: {} }],
+  ["gc", "post", "空の value", { uri, value: {} }],
+  ["sync", "list", "空の value", { records: [{ uri, value: {} }] }],
+  ["sync", "list", "value 欠落", { records: [{ uri }] }],
+];
+const failureCases = [
+  ...targets.flatMap(([route, target]) =>
+    failures.map(([name, fail]) => ({ route, target, name, fail }))),
+  ...(["post", "sync", "gc"] as const).flatMap((route) =>
+    malformedThreads.map(([name, body]) => (
+      { route, target: "thread" as Target, name, fail: () => Response.json(body) }))),
+  ...malformedPosts.map(([route, target, name, body]) => (
+    { route, target, name, fail: () => Response.json(body) })),
+];
 
 it.each(failureCases)("$route: $target が $name なら行を変えず 502", async ({ route, target, fail }) => {
   const before = rows();
   servePds(target, fail);
-  expect((await routes[route]()).status).toBe(502);
+  const response = await routes[route]();
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual({
+    error: "PDS から情報を取得できませんでした。時間をおいて再度お試しください",
+  });
   expect(rows()).toEqual(before);
   expect(state()).toBeUndefined();
   // 失敗を別の PDS への問い合わせでごまかさない
@@ -360,7 +392,8 @@ function serveDistinctThreads() {
     }
     if (target === "post") return Response.json(item(params.get("rkey")!));
     if (target === "thread") {
-      return Response.json({ uri: "at://thread", value: { visibility: "public" } });
+      const threadUri = `at://${params.get("repo")}/${NSID_THREAD}/t`;
+      return Response.json({ uri: threadUri, value: { visibility: "public" } });
     }
     return didDocument();
   });
@@ -397,6 +430,7 @@ it.each(Object.entries(routes))("%s: 同じ DID の解決は 1 リクエスト�
     return didDocument();
   });
   for (const count of [1, 2]) {
+    ageRows();
     expect((await run()).status).toBe(200);
     // リクエストをまたいでは使い回さない
     const resolved = mockFetch.mock.calls.filter(([input]) => targetOf(input) === "did");
@@ -406,7 +440,10 @@ it.each(Object.entries(routes))("%s: 同じ DID の解決は 1 リクエスト�
 
 it("インデックス経路はキャッシュせず、OGP 経路は従来どおり 1 時間キャッシュする", async () => {
   servePds();
-  for (const run of Object.values(routes)) expect((await run()).status).toBe(200);
+  for (const run of Object.values(routes)) {
+    ageRows();
+    expect((await run()).status).toBe(200);
+  }
   expect(new Set(mockFetch.mock.calls.map(([input]) => targetOf(input))).size).toBe(5);
   for (const [, init] of mockFetch.mock.calls) expect(init).toEqual({ cache: "no-store" });
 
