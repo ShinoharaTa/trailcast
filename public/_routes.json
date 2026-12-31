@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "include": ["/*"],
+  "exclude": [
+    "/_next/static/*",
+    "/icons/*",
+    "/favicon.svg",
+    "/og-image.png",
+    "/apple-touch-icon.png"
+  ]
+}

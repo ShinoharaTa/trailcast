@@ -17,12 +17,13 @@ import {
   getIndexRecord,
   indexError,
   parseAtUri,
+  readTextWithin,
   type PdsCache,
   type PostRecord,
   type RepoRecord,
   type ThreadRecord,
 } from "./_atproto";
-import type { D1Database } from "./_types";
+import type { D1Database, PagesFunctionContext } from "./_types";
 
 export type VerifyOutcome =
   /** Public スレッドの実在する post。インデックスに載せる */
@@ -231,4 +232,35 @@ export async function withDbErrors(
     console.error("[index] D1 error", message);
     return errorJson(`D1 エラー: ${message}`, 500);
   }
+}
+
+/**
+ * 本番の別名ホスト。WAF のレート制限は独自ドメインにしか掛からないため、
+ * ここへの直接の POST は受け付けない。プレビューや dev は対象外。
+ */
+const BLOCKED_POST_HOST = "trailcast.pages.dev";
+const POST_BODY_MAX_BYTES = 4 * 1024;
+
+/** POST 共通の前処理。宛先ホスト・DB・本文を確かめてから handler に渡す。 */
+export function withIndexPost(
+  { request, env }: PagesFunctionContext,
+  handler: (db: D1Database, body: Record<string, unknown> | null) => Promise<Response>,
+): Promise<Response> {
+  return withDbErrors(async () => {
+    if (new URL(request.url).hostname === BLOCKED_POST_HOST) {
+      return errorJson("このホストでは受け付けていません", 403);
+    }
+    const db = requireDb(env);
+    if (db instanceof Response) return db;
+
+    let body: Record<string, unknown> | null;
+    try {
+      const text = await readTextWithin(request, POST_BODY_MAX_BYTES);
+      if (text === null) return errorJson("リクエストが大きすぎます", 413);
+      body = JSON.parse(text);
+    } catch {
+      return errorJson("JSON ボディを読めませんでした", 400);
+    }
+    return handler(db, body);
+  });
 }

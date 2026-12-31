@@ -16,8 +16,7 @@ import {
   errorJson,
   json,
   preflight,
-  requireDb,
-  withDbErrors,
+  withIndexPost,
   upsertStatement,
   verifyPostValue,
   verifyPostUri,
@@ -29,28 +28,23 @@ import type { D1Database, D1PreparedStatement, PagesFunctionContext } from "../.
 const PAGE_SIZE = 20;
 // GC: 著者の DID 1 + 16 × (投稿 + 所有者の DID + スレッド) = 49
 const GC_BATCH_SIZE = 16;
+const CURSOR_MAX_LENGTH = 512;
 
 export const onRequestOptions = () => preflight();
 
 export const onRequestPost = (ctx: PagesFunctionContext): Promise<Response> =>
-  withDbErrors(() => handleSync(ctx));
+  withIndexPost(ctx, handleSync);
 
-async function handleSync(ctx: PagesFunctionContext): Promise<Response> {
-  const db = requireDb(ctx.env);
-  if (db instanceof Response) return db;
-
-  let body: { phase?: unknown; did?: unknown; cursor?: unknown; startedAt?: unknown };
-  try {
-    body = (await ctx.request.json()) as typeof body;
-  } catch {
-    return errorJson("JSON ボディを読めませんでした", 400);
-  }
-
+async function handleSync(
+  db: D1Database,
+  body: Record<string, unknown> | null,
+): Promise<Response> {
   const did = body?.did;
-  if (!isIndexDid(did)) {
+  if (!body || !isIndexDid(did)) {
     return errorJson("did が必要です", 400);
   }
   const cursor = typeof body.cursor === "string" ? body.cursor : undefined;
+  if (cursor && cursor.length > CURSOR_MAX_LENGTH) return errorJson("cursor が長すぎます", 400);
   const gc = body.phase === "gc";
   const now = Date.now();
   let startedAt = new Date(now).toISOString();
