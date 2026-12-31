@@ -2,6 +2,7 @@ import { create } from "zustand";
 import {
   getAgent,
   initAuth,
+  onSessionLost,
   signOutCurrent,
   startSignIn,
 } from "@/lib/atp-agent";
@@ -10,6 +11,8 @@ interface AuthState {
   did: string | null;
   handle: string | null;
   isAuthenticated: boolean;
+  needsRetry: boolean;
+  needsLogin: boolean;
   /** アプリ起動直後の OAuth init / セッション復元中フラグ */
   isLoading: boolean;
   /** signIn ボタン押下後、認可サーバへのリダイレクト発火直前まで true */
@@ -37,13 +40,23 @@ async function fetchHandleForCurrentSession(did: string): Promise<string> {
   }
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+const signedOut = {
   did: null,
   handle: null,
   isAuthenticated: false,
-  isLoading: true,
+  isLoading: false,
   isLoggingIn: false,
+  needsRetry: false,
+  needsLogin: false,
   error: null,
+};
+
+// 削除やログアウト後に遅れて返ったプロフィールで認証状態を戻さない。
+let revision = 0;
+
+export const useAuthStore = create<AuthState>((set) => ({
+  ...signedOut,
+  isLoading: true,
 
   login: async (identifier) => {
     const trimmed = identifier.trim();
@@ -61,52 +74,42 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   restore: async () => {
-    set({ isLoading: true });
+    const attempt = ++revision;
+    set({ ...signedOut, isLoading: true });
     try {
       const info = await initAuth();
-      if (info) {
-        const handle = await fetchHandleForCurrentSession(info.did);
-        set({
-          did: info.did,
-          handle,
-          isAuthenticated: true,
-          isLoading: false,
-          isLoggingIn: false,
-        });
-      } else {
-        set({
-          did: null,
-          handle: null,
-          isAuthenticated: false,
-          isLoading: false,
-          isLoggingIn: false,
-        });
+      if (revision !== attempt) return;
+      if (!info) {
+        set(signedOut);
+        return;
       }
-    } catch (e) {
-      console.warn("[auth] restore failed", e);
-      set({
-        did: null,
-        handle: null,
-        isAuthenticated: false,
-        isLoading: false,
-        isLoggingIn: false,
-      });
+      const handle = await fetchHandleForCurrentSession(info.did);
+      if (revision !== attempt) return;
+      set({ did: info.did, handle, isAuthenticated: true, isLoading: false });
+    } catch {
+      if (revision === attempt) set({ ...signedOut, needsRetry: true });
     }
   },
 
   logout: async () => {
-    try {
-      await signOutCurrent();
-    } finally {
-      set({
-        did: null,
-        handle: null,
-        isAuthenticated: false,
-        isLoggingIn: false,
-        error: null,
-      });
-    }
+    revision++;
+    set(signedOut);
+    await signOutCurrent();
   },
 
   clearError: () => set({ error: null }),
 }));
+
+onSessionLost(() => {
+  revision++;
+  useAuthStore.setState({ ...signedOut, needsLogin: true });
+});
+
+export function watchAuthReconnect() {
+  const retry = () => {
+    const state = useAuthStore.getState();
+    if (state.needsRetry) void state.restore();
+  };
+  window.addEventListener("online", retry);
+  return () => window.removeEventListener("online", retry);
+}
