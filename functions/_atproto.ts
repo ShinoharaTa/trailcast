@@ -59,8 +59,8 @@ export function isIndexDid(did: unknown): did is string {
   const labels = host.split(".");
   // 数値・16 進数の末尾ラベルは URL が IPv4 として解釈し得る。
   return host.length <= 253 && labels.length >= 2 &&
-    !/^(localhost|[0-9]+|0x[0-9a-f]*)$/i.test(labels[labels.length - 1]) &&
-    labels.every((label) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
+    !/^(localhost|[0-9]+|0x[0-9a-f]*)$/.test(labels[labels.length - 1]) &&
+    labels.every((label) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
 }
 
 /** `at://<repo>/<collection>/<rkey>` を分解する。形が違えば null。 */

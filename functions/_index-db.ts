@@ -143,6 +143,7 @@ export function upsertStatement(db: D1Database, row: PostIndexRow, indexedAt: st
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(post_uri) DO UPDATE SET
          thread_uri    = excluded.thread_uri,
+         author_did    = excluded.author_did,
          cid           = excluded.cid,
          checkpoint_at = excluded.checkpoint_at,
          indexed_at    = excluded.indexed_at`,

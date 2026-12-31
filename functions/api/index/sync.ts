@@ -88,7 +88,7 @@ async function handleSync(ctx: PagesFunctionContext): Promise<Response> {
 
   return json({
     did,
-    done: !page.cursor,
+    done: !page.cursor || page.records.length === 0,
     scanned: page.records.length,
     indexed,
     skipped,
@@ -116,7 +116,8 @@ async function collectGarbage(db: D1Database, did: string, startedAt: string) {
     statements.push(
       outcome.status === "indexed"
         ? upsertStatement(db, outcome.row, new Date().toISOString())
-        : deleteStatement(db, post_uri),
+        : db.prepare("DELETE FROM post_index WHERE post_uri = ? AND indexed_at < ?")
+            .bind(post_uri, startedAt),
     );
   }
   if (statements.length) await db.batch(statements);
@@ -135,10 +136,10 @@ async function collectGarbage(db: D1Database, did: string, startedAt: string) {
       `INSERT INTO sync_state (author_did, last_synced_at, post_count)
        VALUES (?, ?, ?)
        ON CONFLICT(author_did) DO UPDATE SET
-         last_synced_at = excluded.last_synced_at,
+         last_synced_at = MAX(sync_state.last_synced_at, excluded.last_synced_at),
          post_count     = excluded.post_count`,
     )
-    .bind(did, new Date().toISOString(), postCount)
+    .bind(did, startedAt, postCount)
     .run();
 
   return json({ did, done: true, postCount });

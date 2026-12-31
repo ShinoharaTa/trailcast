@@ -130,7 +130,7 @@ it("post と GC は URI 不一致で 502 を返し、行を保持する", async 
 });
 
 it.each([
-  "example.org", "did:plc:short", "did:web:host:path", "did:web:host?x#",
+  "example.org", "did:web:Example.org", "did:plc:short", "did:web:host:path", "did:web:host?x#",
   "did:web:example.org:443", "did:web:localhost", "did:web:127.0.0.1",
   "did:web:0x7f.1", "did:web:[::1]", "did:web:example.org/path",
 ])("不正な repo %s は外部通信前に拒否する", async (repo) => {
@@ -189,4 +189,41 @@ it("GC 途中の検証エラーでは先行する削除も保留する", async (
   expect((await sync(context(gc))).status).toBe(502);
   expect(rows()).toEqual(before);
   expect(state()).toBeUndefined();
+});
+
+it("空ページは cursor が返っても終端とする", async () => {
+  mockFetch.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(
+    Response.json({ records: [], cursor: "next" }),
+  );
+  expect(await (await sync(context({ did }))).json()).toMatchObject({ done: true });
+});
+
+it("同期日時には現在時刻以下の開始時刻を使い、以前の同期より戻さない", async () => {
+  const startedAt = "2025-01-01T00:00:00.000Z";
+  for (const time of [startedAt, "2024-01-01T00:00:00.000Z"]) {
+    expect((await sync(context({ ...gc, startedAt: time }))).status).toBe(200);
+    expect(state()?.last_synced_at).toBe(startedAt);
+  }
+  const now = Date.now();
+  expect((await sync(context(gc))).status).toBe(200);
+  const saved = Date.parse(String(state()?.last_synced_at));
+  expect(saved).toBeGreaterThanOrEqual(now);
+  expect(saved).toBeLessThanOrEqual(Date.now());
+});
+
+it("再登録時に投稿 URI と一致しない著者を修復する", async () => {
+  sql.prepare("UPDATE post_index SET author_did = ?").run(other);
+  mockFetch.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json(record));
+  expect((await post(context({ postUri: uri }))).status).toBe(200);
+  expect(rows()).toMatchObject([{ post_uri: uri, author_did: did }]);
+});
+
+it("GC の検証中に更新された行は削除しない", async () => {
+  const startedAt = "2025-01-01T00:00:00.000Z";
+  mockFetch.mockResolvedValueOnce(Response.json({})).mockImplementationOnce(async () => {
+    sql.prepare("UPDATE post_index SET indexed_at = ?").run(startedAt);
+    return new Response(null, { status: 404 });
+  });
+  expect((await sync(context({ ...gc, startedAt }))).status).toBe(200);
+  expect(rows()).toMatchObject([{ indexed_at: startedAt }]);
 });

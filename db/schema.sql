@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS post_index (
   author_did    TEXT NOT NULL,
   cid           TEXT NOT NULL,
   checkpoint_at TEXT NOT NULL,
-  -- 同期時の世代判定に使う。sync 開始時刻より古い行は PDS 側で消えたとみなす
+  -- sync 開始時刻より古い行は GC で PDS に再確認し、削除済み・対象外のみ削除する
   indexed_at    TEXT NOT NULL
 );
 
