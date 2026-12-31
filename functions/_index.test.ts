@@ -141,7 +141,8 @@ it("post と GC は URI 不一致で 502 を返し、行を保持する", async 
 it.each([
   "example.org", "did:web:Example.org", "did:plc:short", "did:web:host:path", "did:web:host?x#",
   "did:web:example.org:443", "did:web:localhost", "did:web:127.0.0.1",
-  "did:web:0x7f.1", "did:web:[::1]", "did:web:example.org/path",
+  "did:web:app.localhost", "did:web:printer.local", "did:web:db.internal",
+  "did:web:db.internal.", "did:web:user@example.org", "did:web:0x7f.1", "did:web:[::1]", "did:web:example.org/path",
 ])("不正な repo %s は外部通信前に拒否する", async (repo) => {
   expect((await post(context({ postUri: uri.replace(did, repo) }))).status).toBe(400);
   expect((await sync(context({ did: repo }))).status).toBe(400);
@@ -462,7 +463,11 @@ it("インデックス経路はキャッシュせず、OGP 経路は従来どお
     expect((await run()).status).toBe(200);
   }
   expect(new Set(mockFetch.mock.calls.map(([input]) => targetOf(input))).size).toBe(5);
-  for (const [, init] of mockFetch.mock.calls) expect(init).toEqual({ cache: "no-store" });
+  for (const [, init] of mockFetch.mock.calls) {
+    expect(init).toEqual({
+      cache: "no-store", redirect: "manual", signal: expect.any(AbortSignal),
+    });
+  }
 
   mockFetch.mockClear();
   const origin = "https://trailcast.example";
@@ -480,4 +485,295 @@ it("OGP 経路は DID を解決できないとき従来どおり bsky.social を
   expect(await buildOgpMetaForUrl(new URL(`${origin}/${owner}/thread`), origin)).toBeTruthy();
   expect(mockFetch.mock.calls.some(([input]) =>
     input.startsWith("https://bsky.social/xrpc/com.atproto.repo.getRecord"))).toBe(true);
+});
+
+/* ---------- 外部 fetch の制限・入力上限・直接 POST の遮断 ---------- */
+
+/** 行も同期状態も変えずに 502 を返すことを確かめる。 */
+async function expectUntouched(route: Route) {
+  const before = rows();
+  expect((await routes[route]()).status).toBe(502);
+  expect(rows()).toEqual(before);
+  expect(state()).toBeUndefined();
+}
+
+const badEndpoints = [
+  "http://pds.example", "ftp://pds.example", "pds.example", "https:pds.example", "https://", "",
+  "https://pds.example:8443", "https://pds.example:443", "https://pds.example:",
+  "https://user@pds.example", "https://user:pass@pds.example", "https://@pds.example",
+  "https://127.0.0.1", "https://8.8.8.8", "https://127.1", "https://2130706433",
+  "https://0x7f000001", "https://0177.0.0.1", "https://１２７.0.0.1", "https://127.0.0.1.",
+  "https://[::1]", "https://[2001:db8::1]", "https://[::ffff:127.0.0.1]",
+  "https://localhost", "https://LOCALHOST", "https://localhost.", "https://app.localhost",
+  "https://app.localhost.", "https://printer.local", "https://printer.local.",
+  "https://db.internal", "https://db.internal.", "https://DB.Internal/path",
+];
+it.each(badEndpoints)("許可しない serviceEndpoint「%s」へは通信せず、行を変えない", async (serviceEndpoint) => {
+  for (const failing of ["did", "threadDid"] as const) {
+    for (const route of ["post", "sync", "gc"] as const) {
+      mockFetch.mockClear();
+      servePds(failing, () => Response.json({ service: [{ id: "#atproto_pds", serviceEndpoint }] }));
+      await expectUntouched(route);
+      // 著者の DID 文書だけ、または著者側の 2 回と所有者の DID 文書だけで止まる
+      expect(mockFetch).toHaveBeenCalledTimes(failing === "did" ? 1 : 3);
+      expect(targetOf(mockFetch.mock.lastCall![0])).toBe(failing);
+    }
+  }
+});
+
+it.each(["https://pds.example", "https://PDS.example/", "https://xn--eckwd4c7c.example"])(
+  "公開ホストの serviceEndpoint %s は使える", async (serviceEndpoint) => {
+    servePds("did", () => Response.json({ service: [{ id: "#atproto_pds", serviceEndpoint }] }));
+    expect((await routes.post()).status).toBe(200);
+    expect(new URL(mockFetch.mock.calls[1][0]).origin).toBe(new URL(serviceEndpoint).origin);
+  },
+);
+
+const MAX_RESPONSE = 2 * 1024 * 1024;
+const validBody: Record<Target, object> = {
+  did: { service: [{ id: "#atproto_pds", serviceEndpoint: "https://pds.example" }] },
+  threadDid: { service: [{ id: "#atproto_pds", serviceEndpoint: "https://pds.example" }] },
+  list: { records: [{ ...record, value: validPost }] },
+  post: { ...record, value: validPost },
+  thread: { uri: ownedThread, value: { visibility: "public" } },
+};
+/** 正しい JSON の後ろを空白で埋め、全体を size バイトにした本文。 */
+const padded = (value: object, size: number) => JSON.stringify(value).padEnd(size);
+/** Content-Length の付かない本文。読み取られた量と打ち切りを記録する。 */
+function streamOf(text: string, chunkSize = 64 * 1024) {
+  const bytes = new TextEncoder().encode(text);
+  const read = { bytes: 0, cancelled: false };
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (read.bytes >= bytes.length) return controller.close();
+      const chunk = bytes.slice(read.bytes, read.bytes + chunkSize);
+      read.bytes += chunk.length;
+      controller.enqueue(chunk);
+    },
+    cancel() { read.cancelled = true; },
+  });
+  return { stream, read };
+}
+
+it.each(targets)("%s: %s のリダイレクトは追わず、行を変えない", async (route, target) => {
+  for (const code of [301, 302, 303, 307, 308]) {
+    mockFetch.mockClear();
+    servePds(target, () => new Response(null, {
+      status: code, headers: { location: "https://redirected.example/" },
+    }));
+    await expectUntouched(route);
+    expect(targetOf(mockFetch.mock.lastCall![0])).toBe(target);
+    expect(mockFetch.mock.calls.some(([input]) => input.includes("redirected"))).toBe(false);
+  }
+});
+
+it.each(targets)("%s: %s の応答が 2 MB を超えたら打ち切り、行を変えない", async (route, target) => {
+  // Content-Length で分かるときは本文を読まない
+  const declared = streamOf(JSON.stringify(validBody[target]));
+  servePds(target, () => new Response(declared.stream, {
+    headers: { "content-length": String(MAX_RESPONSE + 1) },
+  }));
+  await expectUntouched(route);
+  expect(declared.read.cancelled).toBe(true);
+
+  // 無い・小さく偽っているときは、実際の量で打ち切る
+  for (const headers of [{}, { "content-length": "10" }] as Record<string, string>[]) {
+    const actual = streamOf(padded(validBody[target], MAX_RESPONSE * 2));
+    servePds(target, () => new Response(actual.stream, { headers }));
+    await expectUntouched(route);
+    expect(actual.read.cancelled).toBe(true);
+    expect(actual.read.bytes).toBeLessThan(MAX_RESPONSE * 1.5);
+  }
+});
+
+it("ちょうど 2 MB の応答は受け付ける", async () => {
+  servePds("post", () => new Response(streamOf(padded(validBody.post, MAX_RESPONSE)).stream));
+  expect((await routes.post()).status).toBe(200);
+  expect(rows()).toMatchObject([{ cid: "new" }]);
+});
+
+/** 5 秒のタイムアウトを、指定した呼び出しの直後に手動で起こせるようにする。 */
+function controlTimeout() {
+  const controllers: AbortController[] = [];
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => {
+    controllers.push(new AbortController());
+    return controllers.at(-1)!.signal;
+  });
+  const expire = () => setTimeout(() =>
+    controllers.at(-1)!.abort(new DOMException("timeout", "TimeoutError")));
+  return { timeout, expire };
+}
+
+it.each(targets)("%s: %s が 5 秒以内に終わらなければ中断し、行を変えない", async (route, target) => {
+  const { timeout, expire } = controlTimeout();
+  // 応答が始まらない場合
+  servePds();
+  const serve = mockFetch.getMockImplementation()!;
+  mockFetch.mockImplementation((input, init) => {
+    if (targetOf(input) !== target) return serve(input, init);
+    expire();
+    return new Promise((_resolve, reject) => {
+      init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason));
+    });
+  });
+  await expectUntouched(route);
+
+  // 本文が途中で止まる場合。そこまでの本文が正しい JSON でも採用しない
+  let cancelled = false;
+  servePds(target, () => {
+    expire();
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(JSON.stringify(validBody[target])));
+      },
+      cancel() { cancelled = true; },
+    }));
+  });
+  await expectUntouched(route);
+  expect(cancelled).toBe(true);
+  expect(timeout.mock.calls.every(([ms]) => ms === 5000)).toBe(true);
+  expect(timeout).toHaveBeenCalledTimes(mockFetch.mock.calls.length);
+});
+
+const handlers = { post, sync };
+const validInput = { post: { postUri: uri }, sync: { did } };
+type Handler = keyof typeof handlers;
+const names: Handler[] = ["post", "sync"];
+
+function rawContext(body: BodyInit, headers: Record<string, string> = {}, url = "https://index.example") {
+  const init = { method: "POST", body, headers, duplex: "half" };
+  return { request: new Request(url, init), env: { DB } };
+}
+
+it.each(names)("%s: 4 KB を超える本文は 413 で、外部へ通信しない", async (name) => {
+  const before = rows();
+  const large = padded(validInput[name], 4097);
+  const declared = rawContext(JSON.stringify(validInput[name]), { "content-length": "4097" });
+  expect((await handlers[name](declared)).status).toBe(413);
+  expect((await handlers[name](rawContext(large))).status).toBe(413);
+  for (const headers of [{}, { "content-length": "10" }] as Record<string, string>[]) {
+    const { stream, read } = streamOf(large.padEnd(64 * 1024), 1024);
+    expect((await handlers[name](rawContext(stream, headers))).status).toBe(413);
+    expect(read.cancelled).toBe(true);
+    expect(read.bytes).toBeLessThan(8 * 1024);
+  }
+  // 文字数ではなくバイト数で数える
+  const multibyte = JSON.stringify({ ...validInput[name], note: "あ".repeat(1400) });
+  expect(multibyte.length).toBeLessThan(4096);
+  expect((await handlers[name](rawContext(multibyte))).status).toBe(413);
+  expect(mockFetch).not.toHaveBeenCalled();
+  expect(rows()).toEqual(before);
+});
+
+it.each(names)("%s: ちょうど 4 KB の本文は受け付け、壊れた本文は 400 にする", async (name) => {
+  servePds();
+  const { stream } = streamOf(padded(validInput[name], 4096), 1000);
+  expect((await handlers[name](rawContext(stream))).status).toBe(200);
+  mockFetch.mockClear();
+  for (const body of ["", "{", "null", "1"]) {
+    expect((await handlers[name](rawContext(body))).status).toBe(400);
+  }
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+
+it("cursor は 512 文字まで受け付ける", async () => {
+  servePds();
+  const { startedAt } = gc;
+  for (const phase of [undefined, "gc"]) {
+    expect((await sync(context({ did, phase, startedAt, cursor: "c".repeat(513) }))).status).toBe(400);
+  }
+  expect(mockFetch).not.toHaveBeenCalled();
+  expect((await sync(context({ did, startedAt, cursor: "c".repeat(512) }))).status).toBe(200);
+});
+
+it.each(names)("%s: trailcast.pages.dev への POST だけを 403 にする", async (name) => {
+  const before = rows();
+  servePds();
+  const send = (origin: string) => handlers[name](
+    rawContext(JSON.stringify(validInput[name]), {}, `${origin}/api/index/${name}`),
+  );
+  for (const origin of ["https://trailcast.pages.dev", "https://TRAILCAST.pages.dev"]) {
+    const response = await send(origin);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: "このホストでは受け付けていません。trailcast.shino3.net からお試しください",
+    });
+  }
+  expect(mockFetch).not.toHaveBeenCalled();
+  expect(rows()).toEqual(before);
+  for (const origin of [
+    "https://trailcast.shino3.net", "https://abc.trailcast.pages.dev",
+    "https://trailcast-dev.pages.dev", "https://abc.trailcast-dev.pages.dev",
+    "http://localhost:8788", "http://127.0.0.1:8788",
+  ]) {
+    expect((await send(origin)).status).toBe(200);
+  }
+});
+
+/* ---------- レコード不在の応答・読まない本文 ---------- */
+
+const absent: [string, number, object][] = [
+  ["404", 404, {}],
+  ["RecordNotFound", 400, { error: "RecordNotFound" }],
+];
+const absentCases = goneTargets.flatMap(([route, target]) =>
+  absent.map(([name, status, body]) => ({ route, target, name, status, body })));
+
+it.each(absentCases)("$route: $target の $name も 2 MB を超えたら行を変えない", async (c) => {
+  const declared = streamOf(JSON.stringify(c.body));
+  servePds(c.target, () => new Response(declared.stream, {
+    status: c.status, headers: { "content-length": String(MAX_RESPONSE + 1) },
+  }));
+  await expectUntouched(c.route);
+  expect(declared.read.cancelled).toBe(true);
+
+  const actual = streamOf(padded(c.body, MAX_RESPONSE * 2));
+  servePds(c.target, () => new Response(actual.stream, { status: c.status }));
+  await expectUntouched(c.route);
+  expect(actual.read.cancelled).toBe(true);
+  expect(actual.read.bytes).toBeLessThan(MAX_RESPONSE * 1.5);
+});
+
+it.each(absentCases)("$route: $target の $name も本文が途中で止まれば行を変えない", async (c) => {
+  const { expire } = controlTimeout();
+  let cancelled = false;
+  servePds(c.target, () => {
+    expire();
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(JSON.stringify(c.body)));
+      },
+      cancel() { cancelled = true; },
+    }), { status: c.status });
+  });
+  await expectUntouched(c.route);
+  expect(cancelled).toBe(true);
+
+  // 通信が途中で切れた場合
+  servePds(c.target, () => new Response(new ReadableStream({
+    pull(controller) { controller.error(new TypeError("connection lost")); },
+  }), { status: c.status }));
+  await expectUntouched(c.route);
+});
+
+it.each(absentCases)("$route: $target の $name はちょうど 2 MB まで読み切れば行を消す", async (c) => {
+  servePds(c.target, () => new Response(
+    streamOf(padded(c.body, MAX_RESPONSE)).stream, { status: c.status },
+  ));
+  expect((await routes[c.route]()).status).toBe(200);
+  expect(rows()).toHaveLength(0);
+});
+
+it.each(targets)("%s: %s の読まないエラー応答は本文をすぐ破棄する", async (route, target) => {
+  // レコード取得の 400・404 だけは、不在かどうかを決めるために本文を読む
+  const codes = [302, 401, 429, 500, 503];
+  if (target !== "post" && target !== "thread") codes.push(400, 404);
+  for (const status of codes) {
+    let cancelled = false;
+    servePds(target, () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    }), { status }));
+    await expectUntouched(route);
+    expect(cancelled).toBe(true);
+  }
 });

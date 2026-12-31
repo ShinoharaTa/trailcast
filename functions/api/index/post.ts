@@ -16,29 +16,22 @@ import {
   errorJson,
   json,
   preflight,
-  requireDb,
   upsertStatement,
   verifyPostUri,
-  withDbErrors,
+  withIndexPost,
 } from "../../_index-db";
-import type { PagesFunctionContext } from "../../_types";
+import type { D1Database, PagesFunctionContext } from "../../_types";
 
 export const onRequestOptions = () => preflight();
 
 export const onRequestPost = (ctx: PagesFunctionContext): Promise<Response> =>
-  withDbErrors(() => handlePost(ctx));
+  withIndexPost(ctx, handlePost);
 
-async function handlePost(ctx: PagesFunctionContext): Promise<Response> {
-  const db = requireDb(ctx.env);
-  if (db instanceof Response) return db;
-
-  let postUri: unknown;
-  try {
-    const body = (await ctx.request.json()) as { postUri?: unknown };
-    postUri = body?.postUri;
-  } catch {
-    return errorJson("JSON ボディを読めませんでした", 400);
-  }
+async function handlePost(
+  db: D1Database,
+  body: Record<string, unknown> | null,
+): Promise<Response> {
+  const postUri = body?.postUri;
   if (typeof postUri !== "string" || !postUri) {
     return errorJson("postUri が必要です", 400);
   }

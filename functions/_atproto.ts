@@ -50,17 +50,19 @@ export interface AtUriParts {
   rkey: string;
 }
 
-export function isIndexDid(did: unknown): did is string {
-  if (typeof did !== "string") return false;
-  if (/^did:plc:[a-z2-7]{24}$/.test(did)) return true;
-  if (!did.startsWith("did:web:")) return false;
-
-  const host = did.slice("did:web:".length);
+/** 公開ドメイン名か。IP アドレス・内部向けの名前・末尾ドット付きは不可。 */
+function isPublicHostname(host: string): boolean {
   const labels = host.split(".");
   // 数値・16 進数の末尾ラベルは URL が IPv4 として解釈し得る。
   return host.length <= 253 && labels.length >= 2 &&
-    !/^(localhost|[0-9]+|0x[0-9a-f]*)$/.test(labels[labels.length - 1]) &&
+    !/^(localhost|local|internal|[0-9]+|0x[0-9a-f]*)$/.test(labels[labels.length - 1]) &&
     labels.every((label) => /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
+}
+
+export function isIndexDid(did: unknown): did is string {
+  if (typeof did !== "string") return false;
+  if (/^did:plc:[a-z2-7]{24}$/.test(did)) return true;
+  return did.startsWith("did:web:") && isPublicHostname(did.slice("did:web:".length));
 }
 
 /** `at://<repo>/<collection>/<rkey>` を分解する。形が違えば null。 */
@@ -235,7 +237,8 @@ export async function buildBlobUrl(
  * 「レコードが無い」と「確認できなかった」を区別して返す。
  */
 
-const INDEX_FETCH_OPTS: RequestInit = { cache: "no-store" };
+const INDEX_FETCH_TIMEOUT_MS = 5000;
+const INDEX_RESPONSE_MAX_BYTES = 2 * 1024 * 1024;
 
 /** DID → PDS endpoint。1 リクエストの間だけ使い回す。 */
 export type PdsCache = Map<string, string>;
@@ -265,25 +268,106 @@ export function indexError(uri: string, cause: unknown): { status: "error"; reas
   return { status: "error", reason: INDEX_ERROR_REASON };
 }
 
+/**
+ * 本文を文字列で読む。`maxBytes` を超えたら読み取りを打ち切って null を返す。
+ * Content-Length は無いことも偽られることもあるので、実際のバイト数でも確かめる。
+ */
+export async function readTextWithin(
+  message: Request | Response,
+  maxBytes: number,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  const { body } = message;
+  if (!body) return "";
+  if (Number(message.headers.get("content-length")) > maxBytes) {
+    void body.cancel().catch(() => {});
+    return null;
+  }
+
+  const reader = body.getReader();
+  const cancel = () => void reader.cancel().catch(() => {});
+  signal?.addEventListener("abort", cancel);
+  try {
+    const decoder = new TextDecoder();
+    let text = "";
+    let size = 0;
+    for (;;) {
+      signal?.throwIfAborted();
+      const { done, value } = await reader.read();
+      // 中断による cancel も done になるので、途中までの本文を完了扱いにしない
+      signal?.throwIfAborted();
+      if (done) return text + decoder.decode();
+      size += value.byteLength;
+      if (size > maxBytes) {
+        cancel();
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+
+interface IndexResponse {
+  ok: boolean;
+  status: number;
+  text: string;
+}
+
+/**
+ * インデックス用の外部取得。宛先は利用者の DID document しだいで変わるので、
+ * リダイレクトを追わず、本文の読み取りまで含めた時間とサイズを制限する。
+ *
+ * 返すのは本文を読み切れた応答だけ。成功以外で本文まで読むのは `readableErrors`
+ * の status に限り、ほかは本文を破棄して例外にする。
+ */
+async function fetchForIndex(
+  url: string,
+  readableErrors: number[] = [],
+): Promise<IndexResponse> {
+  const signal = AbortSignal.timeout(INDEX_FETCH_TIMEOUT_MS);
+  const res = await fetch(url, { cache: "no-store", redirect: "manual", signal });
+  if (!res.ok && !readableErrors.includes(res.status)) {
+    // 読まない本文を残すと接続を掴んだままになる
+    void res.body?.cancel().catch(() => {});
+    throw new Error(`応答が ${res.status} でした`);
+  }
+  const text = await readTextWithin(res, INDEX_RESPONSE_MAX_BYTES, signal);
+  if (text === null) throw new Error("応答が大きすぎます");
+  return { ok: res.ok, status: res.status, text };
+}
+
+/** serviceEndpoint を検証して origin を返す。許可しない宛先は例外にする。 */
+function toIndexPdsOrigin(endpoint: string): string {
+  // URL は既定ポート (:443) を消すので、ポートとユーザー情報の有無は元の文字列で見る。
+  const authority = /^https:\/\/([^/?#\\]+)/i.exec(endpoint)?.[1];
+  if (!authority || /[:@]/.test(authority)) throw new Error("PDS の URL が不正です");
+  // IPv4 の別表記や大文字は URL が正規化するので、ホスト名は変換後の値で見る。
+  const url = new URL(endpoint);
+  if (!isPublicHostname(url.hostname)) throw new Error("PDS のホストが不正です");
+  return url.origin;
+}
+
 /** インデックス用の DID 解決。失敗しても別の PDS へは逃がさず例外にする。 */
 async function resolveIndexPds(did: string, cache: PdsCache): Promise<string> {
   const cached = cache.get(did);
   if (cached) return cached;
   const url = didDocumentUrl(did);
   if (!url) throw new Error("未対応の DID です");
-  const res = await fetch(url, INDEX_FETCH_OPTS);
-  if (!res.ok) throw new Error(`DID を解決できませんでした (${res.status})`);
-  const pds = findPdsEndpoint(await res.json());
-  if (!pds) throw new Error("DID document に PDS がありません");
+  const res = await fetchForIndex(url);
+  const endpoint = findPdsEndpoint(JSON.parse(res.text));
+  if (!endpoint) throw new Error("DID document に PDS がありません");
+  const pds = toIndexPdsOrigin(endpoint);
   cache.set(did, pds);
   return pds;
 }
 
 /** 404 か、400 の RecordNotFound だけを「レコードが無い」とみなす。 */
-async function isRecordNotFound(res: Response): Promise<boolean> {
+function isRecordNotFound(res: IndexResponse): boolean {
   if (res.status === 404) return true;
   if (res.status !== 400) return false;
-  const body = (await res.json()) as { error?: unknown } | null;
+  const body = JSON.parse(res.text) as { error?: unknown } | null;
   return body?.error === "RecordNotFound";
 }
 
@@ -301,12 +385,12 @@ export async function getIndexRecord<T>(
     url.searchParams.set("repo", did);
     url.searchParams.set("collection", collection);
     url.searchParams.set("rkey", rkey);
-    const res = await fetch(url.toString(), INDEX_FETCH_OPTS);
+    const res = await fetchForIndex(url.toString(), [400, 404]);
     if (!res.ok) {
-      if (await isRecordNotFound(res)) return { status: "notFound" };
+      if (isRecordNotFound(res)) return { status: "notFound" };
       throw new Error(`PDS の応答が ${res.status} でした`);
     }
-    const data = (await res.json()) as { uri: string; cid?: string; value: T };
+    const data = JSON.parse(res.text) as { uri: string; cid?: string; value: T };
     if (data.uri !== uri) throw new Error("PDS の応答の URI が一致しません");
     if (!data.value || typeof data.value !== "object") {
       throw new Error("PDS の応答が不正です");
@@ -340,9 +424,8 @@ export async function listIndexRecords<T>(
     url.searchParams.set("collection", collection);
     url.searchParams.set("limit", String(opts.limit));
     if (opts.cursor) url.searchParams.set("cursor", opts.cursor);
-    const res = await fetch(url.toString(), INDEX_FETCH_OPTS);
-    if (!res.ok) throw new Error(`PDS の応答が ${res.status} でした`);
-    const data = (await res.json()) as {
+    const res = await fetchForIndex(url.toString());
+    const data = JSON.parse(res.text) as {
       records: Array<{ uri: string; cid?: string; value: T }>;
       cursor?: string;
     };
