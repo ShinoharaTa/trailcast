@@ -9,6 +9,12 @@ import {
   createMockSessionManager,
   installApiMockFetch,
 } from "@/lib/api-mock";
+import {
+  hasSdkEntryKey,
+  isFromOtherTab,
+  recordAuthEvent,
+  watchResumeEvents,
+} from "@/lib/auth-diagnostics";
 
 // 旧 App Password セッションのキー。OAuth 移行時に強制ログアウトする目印。
 const LEGACY_SESSION_KEY = "trailcast_session";
@@ -25,6 +31,9 @@ let _agent: Agent | null = null;
 type InitResult = { session: OAuthSession | null; state?: string | null };
 
 let _initPromise: Promise<InitResult> | null = null;
+
+/** コールバック処理中。SDK は新しいセッションの保存でも更新・削除の通知を出す */
+let _inCallback = false;
 
 /**
  * 旧来の App Password セッションが localStorage に残っていれば消す。
@@ -89,11 +98,61 @@ async function getOAuthClient(): Promise<BrowserOAuthClient | null> {
   // localhost なら 127.0.0.1 に飛ばし、リダイレクト中なので OAuth 初期化はスキップ。
   if (maybeRedirectLocalhostToIp()) return null;
   clearLegacySession();
-  _client = await BrowserOAuthClient.load({
-    clientId: buildClientId(),
-    handleResolver: HANDLE_RESOLVER,
-  });
+  watchResumeEvents();
+  const entryKeyBefore = hasSdkEntryKey();
+  try {
+    _client = await BrowserOAuthClient.load({
+      clientId: buildClientId(),
+      handleResolver: HANDLE_RESOLVER,
+      // 診断の記録だけに使う。引数の DID・トークンは記録に渡さない。
+      // どちらも別タブで起きた分まで届くが、ログはタブ間で共有しているので、
+      // 起きたタブだけが記録する。受信側も書くと二重に数え、同時の書き込みで
+      // 起きた側の記録を上書きして消してしまう。
+      onUpdate: () => {
+        if (_inCallback || isFromOtherTab()) return;
+        recordAuthEvent("refresh", "success");
+      },
+      onDelete: (_sub, cause) => {
+        if (_inCallback || isFromOtherTab()) return;
+        recordAuthEvent("delete", { error: cause });
+      },
+    });
+  } catch (e) {
+    recordAuthEvent("load", { error: e }, entryKeyBefore);
+    throw e;
+  }
   return _client;
+}
+
+/** URL が OAuth コールバックか。判定は SDK の init() と同じ */
+function isCallbackUrl(client: BrowserOAuthClient): boolean {
+  try {
+    return Boolean(client.readCallbackParams() && client.findRedirectUrl());
+  } catch {
+    return false;
+  }
+}
+
+/** client.init() を実行し、結果を診断ログに残す。戻り値と例外はそのまま通す */
+async function initClient(client: BrowserOAuthClient) {
+  const stage = isCallbackUrl(client) ? "callback" : "restore";
+  // 復元に失敗すると SDK が入口キーを消すので、先に見ておく
+  const entryKeyBefore = hasSdkEntryKey();
+  _inCallback = stage === "callback";
+  try {
+    const result = await client.init();
+    recordAuthEvent(
+      stage,
+      result?.session ? "success" : "no_session",
+      entryKeyBefore,
+    );
+    return result;
+  } catch (e) {
+    recordAuthEvent(stage, { error: e }, entryKeyBefore);
+    throw e;
+  } finally {
+    _inCallback = false;
+  }
 }
 
 function attachSession(session: OAuthSession): void {
@@ -134,7 +193,7 @@ export async function initAuth(): Promise<{
       // localhost → 127.0.0.1 へのリダイレクト中はここに来る。永久 pending で OK
       // (ページ自体が遷移するため上位の loading 表示はそのまま)。
       if (!client) return new Promise<InitResult>(() => {});
-      const result = await client.init();
+      const result = await initClient(client);
       if (result?.session) {
         attachSession(result.session);
         return { session: result.session, state: result.state };
@@ -176,9 +235,12 @@ export async function startSignIn(identifier: string): Promise<never> {
  */
 export async function signOutCurrent(): Promise<void> {
   if (_session) {
+    const entryKeyBefore = hasSdkEntryKey();
     try {
       await _session.signOut();
+      recordAuthEvent("logout", "success", entryKeyBefore);
     } catch (e) {
+      recordAuthEvent("logout", { error: e }, entryKeyBefore);
       console.warn("[auth] signOut failed", e);
     }
   }

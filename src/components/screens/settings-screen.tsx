@@ -11,6 +11,13 @@ import {
   type IndexStatus,
   type SyncProgress,
 } from "@/lib/index-api";
+import {
+  clearAuthDiagnostics,
+  formatAuthDiagnostics,
+  getAuthDiagnostics,
+  type AuthDiagnosticEntry,
+} from "@/lib/auth-diagnostics";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { HomeLink } from "@/components/ui/home-link";
 import { resolveDidPds } from "@/lib/pds/blob-url";
 import { RefreshIcon } from "@/components/ui/icons";
@@ -26,6 +33,94 @@ function formatDateTime(iso: string | null): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+/** 再ログインの原因を調べるための記録。コピーと消去だけを置く */
+function AuthDiagnosticsSection() {
+  const [entries, setEntries] = useState<AuthDiagnosticEntry[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  useEffect(() => {
+    setEntries(getAuthDiagnostics());
+  }, []);
+
+  const handleCopy = async () => {
+    // 画面を開いた後の記録も含めて渡す
+    const latest = getAuthDiagnostics();
+    setEntries(latest);
+    try {
+      await navigator.clipboard.writeText(formatAuthDiagnostics(latest));
+      setNotice("コピーしました");
+    } catch {
+      setNotice("コピーできませんでした。「記録を表示」から選択してください。");
+    }
+  };
+
+  const handleClear = () => {
+    setConfirming(false);
+    const cleared = clearAuthDiagnostics();
+    setEntries(getAuthDiagnostics());
+    setNotice(cleared ? "消去しました" : "消去できませんでした");
+  };
+
+  const buttonClass =
+    "rounded-lg border border-white/15 px-4 py-2 text-sm font-medium text-white/70 transition hover:bg-white/5 disabled:opacity-40";
+
+  return (
+    <section className="mt-8 rounded-xl border border-white/10 p-5">
+      <h2 className="text-sm font-medium text-white">認証診断ログ</h2>
+      <p className="mt-1 text-xs leading-relaxed text-white/40">
+        再ログインの原因を調べるための記録です。この端末にだけ保存し、DID
+        やトークンは含みません。
+      </p>
+      {entries.length > 0 ? (
+        <details className="mt-3 text-xs text-white/60">
+          <summary className="cursor-pointer py-2">
+            記録を表示（{entries.length} 件）
+          </summary>
+          <pre className="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap break-all rounded-lg bg-white/[0.03] p-3 font-mono leading-relaxed">
+            {formatAuthDiagnostics(entries)}
+          </pre>
+        </details>
+      ) : (
+        <p className="mt-3 py-2 text-xs text-white/60">
+          記録はまだありません。次回の起動時から残ります。
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={handleCopy}
+          disabled={entries.length === 0}
+          className={buttonClass}
+        >
+          コピー
+        </button>
+        <button
+          type="button"
+          onClick={() => setConfirming(true)}
+          disabled={entries.length === 0}
+          className={buttonClass}
+        >
+          消去
+        </button>
+        <p role="status" className="text-xs text-white/60">
+          {notice}
+        </p>
+      </div>
+      <ConfirmDialog
+        open={confirming}
+        title="認証診断ログを消去"
+        message="この端末の診断ログを消去します。元に戻せません。ログインからの経過日数を数えるための日時だけは残します。"
+        confirmLabel="消去する"
+        destructive
+        initialFocus="cancel"
+        onConfirm={handleClear}
+        onCancel={() => setConfirming(false)}
+      />
+    </section>
+  );
 }
 
 export function SettingsScreen({ navigate }: NavigationProps) {
@@ -270,7 +365,9 @@ export function SettingsScreen({ navigate }: NavigationProps) {
         PDS の内容に従います。
       </p>
 
-      <section className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-5">
+      <AuthDiagnosticsSection />
+
+      <section className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-5">
         <div className="min-w-0">
           <p className="text-sm font-medium text-white">ログアウト</p>
           <p className="mt-1 text-xs text-white/40">
