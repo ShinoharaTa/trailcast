@@ -1,7 +1,7 @@
 /**
  * POST /api/index/sync  { "did": "did:...", "cursor"?: string, "startedAt"?: string }
  *
- * 指定 repo の post を 1 ページ (100 件) 走査して、Public スレッドのものを
+ * 指定 repo の post を 1 ページ (20 件) 走査して、Public スレッドのものを
  * インデックスに upsert する (#14 の方式 C)。Worker の subrequest 上限を避けるため
  * 1 リクエスト = 1 ページとし、`cursor` が返る限りクライアントが呼び直す。
  * これがそのまま設定画面の進捗表示になる。
@@ -9,8 +9,9 @@
  * 走査後に { did, phase: "gc", startedAt } で古い行を個別に再確認する。
  */
 
-import { NSID_POST, isIndexDid, parseAtUri, listRecords, type PostRecord } from "../../_atproto";
+import { NSID_POST, isIndexDid, parseAtUri, listIndexRecords, type PostRecord } from "../../_atproto";
 import {
+  createVerifyCache,
   deleteStatement,
   errorJson,
   json,
@@ -23,7 +24,11 @@ import {
 } from "../../_index-db";
 import type { D1Database, D1PreparedStatement, PagesFunctionContext } from "../../_types";
 
-const PAGE_SIZE = 100;
+// 無料枠の外部 subrequest は 1 実行 50 回まで。全件が別スレッド・別所有者でも収める。
+// 走査: 著者の DID 1 + listRecords 1 + 20 × (所有者の DID + スレッド) = 42
+const PAGE_SIZE = 20;
+// GC: 著者の DID 1 + 16 × (投稿 + 所有者の DID + スレッド) = 49
+const GC_BATCH_SIZE = 16;
 
 export const onRequestOptions = () => preflight();
 
@@ -56,24 +61,26 @@ async function handleSync(ctx: PagesFunctionContext): Promise<Response> {
   }
   if (gc) return collectGarbage(db, did, startedAt);
 
-  const page = await listRecords<PostRecord>(did, NSID_POST, {
-    limit: PAGE_SIZE,
-    cursor,
-  });
-  if (!page) {
-    return errorJson("PDS から listRecords できませんでした", 502);
-  }
+  const cache = createVerifyCache();
+  const page = await listIndexRecords<PostRecord>(
+    did,
+    NSID_POST,
+    { limit: PAGE_SIZE, cursor },
+    cache.pds,
+  );
+  if (page.status === "error") return errorJson(page.reason, 502);
 
   const indexedAt = new Date().toISOString();
-  const threadVisibility = new Map<string, string | null>();
   const statements: D1PreparedStatement[] = [];
   let indexed = 0;
   let skipped = 0;
 
+  // GC と同じく、1 件でも確認できなければこのページを丸ごと保留する。
   for (const record of page.records) {
     const parts = parseAtUri(record.uri);
     if (parts?.repo !== did || parts.collection !== NSID_POST) continue;
-    const outcome = await verifyPostValue(record, did, threadVisibility);
+    const outcome = await verifyPostValue(record, did, cache);
+    if (outcome.status === "error") return errorJson(outcome.reason, 502);
     if (outcome.status === "indexed") {
       statements.push(upsertStatement(db, outcome.row, indexedAt));
       indexed++;
@@ -100,10 +107,10 @@ async function handleSync(ctx: PagesFunctionContext): Promise<Response> {
 async function collectGarbage(db: D1Database, did: string, startedAt: string) {
   const stale = db.prepare(
     `SELECT post_uri FROM post_index WHERE author_did = ? AND indexed_at < ?
-     ORDER BY indexed_at LIMIT 20`,
-  ).bind(did, startedAt);
+     ORDER BY indexed_at LIMIT ?`,
+  ).bind(did, startedAt, GC_BATCH_SIZE);
   const { results } = await stale.all<{ post_uri: string }>();
-  const visibility = new Map<string, string | null>();
+  const cache = createVerifyCache();
   const statements: D1PreparedStatement[] = [];
 
   // 全件の確認が済むまで書き込まず、エラー時にはこのバッチを丸ごと保留する。
@@ -111,7 +118,7 @@ async function collectGarbage(db: D1Database, did: string, startedAt: string) {
     if (parseAtUri(post_uri)?.repo !== did) {
       return errorJson("投稿 URI と著者が一致しません", 502);
     }
-    const outcome = await verifyPostUri(post_uri, visibility);
+    const outcome = await verifyPostUri(post_uri, cache);
     if (outcome.status === "error") return errorJson(outcome.reason, 502);
     statements.push(
       outcome.status === "indexed"

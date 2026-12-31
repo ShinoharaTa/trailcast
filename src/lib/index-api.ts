@@ -111,7 +111,7 @@ interface SyncPageResponse extends SyncProgress {
  * 自分の repo を全走査してインデックスを作り直す (方式 C)。
  *
  * サーバは Worker の subrequest 上限を避けて 1 リクエスト = 1 ページ
- * (100 件) しか進めないので、cursor が返る限りここで呼び直す。
+ * (20 件) しか進めないので、cursor が返る限りここで呼び直す。
  * `onProgress` に累計を渡すので、そのまま進捗表示に使える。
  *
  * 世代管理のため 1 ページ目でサーバが発行した `startedAt` を echo する。
@@ -143,8 +143,8 @@ export async function syncIndex(
   }
 
   const interrupted = new Error("同期が途中で止まりました。もう一度同期してください");
-  // 走査は 100 件、GC は 20 件ずつ、それぞれ最大 5000 件。
-  for (let page = 0; page < 50; page++) {
+  // 走査は 20 件ずつ最大 5000 件、GC は 16 件ずつ最大 5120 件。
+  for (let page = 0; page < 250; page++) {
     const res = await requestPage({ did, cursor, startedAt });
     const data = (await res.json()) as SyncPageResponse;
     if (typeof data.startedAt !== "string" || !data.startedAt) throw interrupted;
@@ -156,7 +156,7 @@ export async function syncIndex(
     onProgress?.({ ...total });
 
     if (data.done === true) {
-      for (let batch = 0; batch < 250; batch++) {
+      for (let batch = 0; batch < 320; batch++) {
         const response = await requestPage({ did, phase: "gc", startedAt });
         const gc = (await response.json()) as { done: boolean };
         if (gc.done === true) return total;
