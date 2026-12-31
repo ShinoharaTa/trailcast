@@ -88,7 +88,9 @@ export function generateFieldId(): string {
 
 function isValidId(id: unknown): id is string {
   return (
-    typeof id === "string" && id.length > 0 && id.length <= MAX_FIELD_ID_LENGTH
+    typeof id === "string" &&
+    id.length <= MAX_FIELD_ID_LENGTH &&
+    /^[a-z2-7]+$/.test(id)
   );
 }
 

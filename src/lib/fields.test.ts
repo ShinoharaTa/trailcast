@@ -819,28 +819,33 @@ describe("レビュー対応で追加", () => {
 
   it("fields は 30 件で打ち切る", () => {
     const many: FieldDef[] = Array.from({ length: 31 }, (_, i) => ({
-      id: `f${i}`,
+      id: `f${"abcdefghijklmnopqrstuvwxyz234567"[i]}`,
       label: `項目${i}`,
       type: "text",
     }));
     const out = sanitizeFieldsForRecord(many);
     expect(out).toHaveLength(30);
-    expect(out?.at(-1)?.id).toBe("f29");
+    expect(out?.at(-1)?.id).toBe("f5");
   });
 
-  it("id が空・17 文字の def は落ち、16 文字は残る", () => {
-    const out = sanitizeFieldsForRecord([
-      { id: "", label: "空", type: "text" },
-      { id: "a".repeat(17), label: "長", type: "text" },
-      { id: "b".repeat(16), label: "可", type: "text" },
-    ]);
-    expect(out?.map((d) => d.id)).toEqual(["b".repeat(16)]);
+  it("項目と選択肢の id は小文字 base32 の 1〜16 文字だけを残す", () => {
+    const valid = ["a", "az234567".repeat(2)];
+    const ids = [
+      "", "a".repeat(17), "あ", "あ".repeat(16), "A", "a0", "a1", "a8", "a9",
+      "a-b", "a_b", " a", "a b", "a\n", "a\0", ...valid,
+    ];
+    const fields = sanitizeFieldsForRecord(ids.map((id) => ({ ...memo, id })));
+    expect(fields?.map((d) => d.id)).toEqual(valid);
+
+    const options = ids.map((id) => ({ id, label: "選択肢" }));
+    const out = sanitizeFieldsForRecord([{ ...kind, options }]);
+    expect(out?.[0].options?.map((o) => o.id)).toEqual(valid);
   });
 
   it("scale は 0〜3 の整数以外を除去する", () => {
     const out = sanitizeFieldsForRecord(
       [-1, 0, 3, 4, 1.5].map((scale, i) => ({
-        id: `n${i}`,
+        id: `n${i + 2}`,
         label: "数",
         type: "number" as const,
         scale,
