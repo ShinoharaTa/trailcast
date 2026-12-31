@@ -1,6 +1,7 @@
 import { Agent } from "@atproto/api";
 import {
   BrowserOAuthClient,
+  isExpectedSessionError,
   type OAuthSession,
 } from "@atproto/oauth-client-browser";
 import {
@@ -10,6 +11,7 @@ import {
   installApiMockFetch,
 } from "@/lib/api-mock";
 import {
+  SDK_ENTRY_KEY,
   hasSdkEntryKey,
   isFromOtherTab,
   recordAuthEvent,
@@ -28,12 +30,58 @@ const HANDLE_RESOLVER = "https://bsky.social";
 let _client: BrowserOAuthClient | null = null;
 let _session: OAuthSession | null = null;
 let _agent: Agent | null = null;
-type InitResult = { session: OAuthSession | null; state?: string | null };
-
+type InitResult = { did: string; isCallback: boolean } | null;
 let _initPromise: Promise<InitResult> | null = null;
-
-/** コールバック処理中。SDK は新しいセッションの保存でも更新・削除の通知を出す */
 let _inCallback = false;
+let callbackHandled = false;
+let generation = 0;
+let restoringDid: string | null = null;
+
+const LAST_DID = "trailcast:last-did";
+const lost = new EventTarget();
+
+export function onSessionLost(listener: () => void) {
+  lost.addEventListener("lost", listener);
+  return () => lost.removeEventListener("lost", listener);
+}
+
+function readDid(key: string) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function remember(did: string) {
+  try {
+    window.localStorage.setItem(LAST_DID, did);
+  } catch {
+    // 保存できない場合も、検証済みのセッションはこのタブで使える。
+  }
+}
+
+function forget(did: string | null) {
+  for (const key of [SDK_ENTRY_KEY, LAST_DID]) {
+    try {
+      if (did && readDid(key) === did) window.localStorage.removeItem(key);
+    } catch {
+      // ストレージが使えなくてもメモリ上の認証は解除する。
+    }
+  }
+}
+
+function invalidate() {
+  generation++;
+  detachSession();
+  lost.dispatchEvent(new Event("lost"));
+}
+
+function sessionDeleted(sub: string) {
+  const current = _session?.sub ?? restoringDid ?? readDid(LAST_DID);
+  forget(sub);
+  if (current === sub) invalidate();
+}
 
 /**
  * 旧来の App Password セッションが localStorage に残っていれば消す。
@@ -100,22 +148,43 @@ async function getOAuthClient(): Promise<BrowserOAuthClient | null> {
   clearLegacySession();
   watchResumeEvents();
   const entryKeyBefore = hasSdkEntryKey();
+  const query = new URLSearchParams(window.location.search);
   try {
     _client = await BrowserOAuthClient.load({
       clientId: buildClientId(),
       handleResolver: HANDLE_RESOLVER,
-      // 診断の記録だけに使う。引数の DID・トークンは記録に渡さない。
-      // どちらも別タブで起きた分まで届くが、ログはタブ間で共有しているので、
-      // 起きたタブだけが記録する。受信側も書くと二重に数え、同時の書き込みで
-      // 起きた側の記録を上書きして消してしまう。
-      onUpdate: () => {
-        if (_inCallback || isFromOtherTab()) return;
-        recordAuthEvent("refresh", "success");
+      // 通常は fragment。旧 query コールバックも SDK に URL から除去させる。
+      responseMode: query.has("state") && (query.has("code") || query.has("error"))
+        ? "query"
+        : "fragment",
+      // SessionGetter はデータ破損を示すそのままの TypeError を削除対象にする。
+      // fetch 由来のものは issuer 解決を含む全経路で区別する。
+      fetch: async (input, init) => {
+        try {
+          const response = await fetch(input, init);
+          if (!response.body) return response;
+          // ヘッダー受信後の切断も SDK が JSON を読む前に捕捉する。
+          const body = await response.arrayBuffer();
+          return new Response(body, response);
+        } catch (cause) {
+          if (cause instanceof TypeError) throw new Error("OAuth network failure", { cause });
+          throw cause;
+        }
       },
-      onDelete: (_sub, cause) => {
-        if (_inCallback || isFromOtherTab()) return;
-        recordAuthEvent("delete", { error: cause });
+      onSessionUpdated: () => {
+        if (!_inCallback && !isFromOtherTab()) recordAuthEvent("refresh", "success");
       },
+      onSessionDeleted: (sub, cause) => {
+        const remote = isFromOtherTab();
+        if (_inCallback && !remote) return;
+        if (!remote) recordAuthEvent("delete", { error: cause });
+        sessionDeleted(sub);
+      },
+    });
+    window.addEventListener("storage", (event) => {
+      const current = _session?.sub ?? restoringDid;
+      if (current && (event.key === LAST_DID || event.key === null) &&
+          readDid(LAST_DID) !== current) invalidate();
     });
   } catch (e) {
     recordAuthEvent("load", { error: e }, entryKeyBefore);
@@ -133,25 +202,67 @@ function isCallbackUrl(client: BrowserOAuthClient): boolean {
   }
 }
 
-/** client.init() を実行し、結果を診断ログに残す。戻り値と例外はそのまま通す */
-async function initClient(client: BrowserOAuthClient) {
-  const stage = isCallbackUrl(client) ? "callback" : "restore";
-  // 復元に失敗すると SDK が入口キーを消すので、先に見ておく
+async function initialize(): Promise<InitResult> {
+  const started = generation;
+  const client = await getOAuthClient().catch((error) => {
+    // 未ログインの閲覧者は metadata を取得できなくても公開ページを読める。
+    if (readDid(LAST_DID) || hasSdkEntryKey() ||
+        window.location.pathname === "/auth/callback") throw error;
+    return undefined;
+  });
+  if (client === undefined) return null;
+  if (!client) return new Promise<never>(() => {});
+  if (started !== generation) return null;
+
+  const callback = !callbackHandled && isCallbackUrl(client);
+  const stage = callback ? "callback" : "restore";
   const entryKeyBefore = hasSdkEntryKey();
-  _inCallback = stage === "callback";
+  const last = readDid(LAST_DID);
+  const candidate = last ?? readDid(SDK_ENTRY_KEY);
+  if (callback) {
+    callbackHandled = true;
+    forget(candidate);
+  } else {
+    restoringDid = candidate;
+    // 初回移行中に initRestore が入口キーを消しても再試行できるようにする。
+    if (!last && candidate) remember(candidate);
+  }
+  const expected = readDid(LAST_DID);
+  _inCallback = callback;
   try {
-    const result = await client.init();
-    recordAuthEvent(
-      stage,
-      result?.session ? "success" : "no_session",
-      entryKeyBefore,
-    );
-    return result;
+    const result = callback
+      ? await client.initCallback()
+      : last
+        ? { session: await client.restore(last) }
+        : callbackHandled
+          ? await client.initRestore()
+          : await client.init();
+    const session = result?.session;
+    recordAuthEvent(stage, session ? "success" : "no_session", entryKeyBefore);
+    if (started !== generation || readDid(LAST_DID) !== expected) {
+      // SDK が遅れて書き戻した旧アカウントの入口を残さない。
+      if (session && readDid(LAST_DID) !== session.sub) forget(session.sub);
+      return null;
+    }
+    if (!session) {
+      forget(candidate);
+      return null;
+    }
+    attachSession(session);
+    remember(session.sub);
+    return { did: session.sub, isCallback: callback };
   } catch (e) {
     recordAuthEvent(stage, { error: e }, entryKeyBefore);
+    if (started !== generation) return null;
+    if (callback || isExpectedSessionError(e)) {
+      forget(candidate);
+      invalidate();
+      return null;
+    }
     throw e;
   } finally {
     _inCallback = false;
+    restoringDid = null;
   }
 }
 
@@ -174,10 +285,7 @@ function detachSession(): void {
  *
  * 多重呼び出しは 1 つの promise にまとめる (StrictMode で再マウントしても安全)。
  */
-export async function initAuth(): Promise<{
-  did: string;
-  isCallback: boolean;
-} | null> {
+export async function initAuth(): Promise<InitResult> {
   // UI 確認用モック (NEXT_PUBLIC_API_MOCK=1 の dev 起動時のみ)。
   // OAuth を通さずログイン済み状態を再現する。詳細は api-mock.ts を参照。
   if (API_MOCK_ENABLED) {
@@ -187,27 +295,11 @@ export async function initAuth(): Promise<{
     }
     return { did: MOCK_DID, isCallback: false };
   }
-  if (!_initPromise) {
-    _initPromise = (async (): Promise<InitResult> => {
-      const client = await getOAuthClient();
-      // localhost → 127.0.0.1 へのリダイレクト中はここに来る。永久 pending で OK
-      // (ページ自体が遷移するため上位の loading 表示はそのまま)。
-      if (!client) return new Promise<InitResult>(() => {});
-      const result = await initClient(client);
-      if (result?.session) {
-        attachSession(result.session);
-        return { session: result.session, state: result.state };
-      }
-      return { session: null };
-    })();
-  }
-  const result = await _initPromise;
-  if (!result.session) return null;
-  return {
-    did: result.session.sub,
-    // `state` が付いていれば「いま OAuth コールバックから戻ってきた」ことを示す。
-    isCallback: result.state != null,
-  };
+  if (_session) return { did: _session.sub, isCallback: false };
+  _initPromise ??= initialize().finally(() => {
+    _initPromise = null;
+  });
+  return _initPromise;
 }
 
 /**
@@ -222,6 +314,9 @@ export async function startSignIn(identifier: string): Promise<never> {
     // localhost → 127.0.0.1 へリダイレクト中。もうすぐページが遷移する。
     return new Promise<never>(() => {});
   }
+  forget(_session?.sub ?? readDid(LAST_DID) ?? readDid(SDK_ENTRY_KEY));
+  generation++;
+  detachSession();
   await client.signIn(identifier, {
     // CSRF + コールバック識別用に簡易 state。中身は今は使っていない。
     state: crypto.randomUUID(),
@@ -234,17 +329,25 @@ export async function startSignIn(identifier: string): Promise<never> {
  * 現在のセッションをサーバ側で revoke し、ローカル状態もクリアする。
  */
 export async function signOutCurrent(): Promise<void> {
-  if (_session) {
-    const entryKeyBefore = hasSdkEntryKey();
+  const session = _session;
+  const entryKeyBefore = hasSdkEntryKey();
+  generation++;
+  detachSession();
+  if (session) {
+    forget(session.sub);
+  } else {
+    // 復元を中止した場合は、移行途中で異なる DID が残っていても両方消す。
+    forget(readDid(SDK_ENTRY_KEY));
+    forget(readDid(LAST_DID));
+  }
+  if (session) {
     try {
-      await _session.signOut();
+      await session.signOut();
       recordAuthEvent("logout", "success", entryKeyBefore);
     } catch (e) {
       recordAuthEvent("logout", { error: e }, entryKeyBefore);
-      console.warn("[auth] signOut failed", e);
     }
   }
-  detachSession();
   clearLegacySession();
 }
 

@@ -18,7 +18,7 @@ export interface LoginFormProps {
  */
 export function LoginForm({ onSuccess, className }: LoginFormProps) {
   const [identifier, setIdentifier] = useState("");
-  const { login, error, isLoggingIn, clearError } = useAuthStore();
+  const { login, error, needsLogin, isLoggingIn, clearError } = useAuthStore();
 
   const handleLogin = async () => {
     const trimmed = identifier.trim();
@@ -41,6 +41,11 @@ export function LoginForm({ onSuccess, className }: LoginFormProps) {
   return (
     <div className={className}>
       <div className="space-y-4">
+        {needsLogin && (
+          <p role="status" className="text-sm text-white/70">
+            もう一度ログインしてください。
+          </p>
+        )}
         <div>
           <label className="mb-1.5 block text-xs font-medium text-white/60">
             ハンドル / DID

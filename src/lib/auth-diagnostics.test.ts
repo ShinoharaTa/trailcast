@@ -51,8 +51,9 @@ const NOW = new Date("2026-12-31T00:00:00.000Z");
 const DAY = 86_400_000;
 
 type Hooks = {
-  onUpdate: (sub: string, session: unknown) => void;
-  onDelete: (sub: string, cause: unknown) => void;
+  fetch?: typeof fetch;
+  onSessionUpdated: (sub: string, session: unknown) => void;
+  onSessionDeleted: (sub: string, cause: unknown) => void;
 };
 type Tab = Awaited<ReturnType<typeof openTab>>;
 
@@ -76,7 +77,8 @@ async function openTab() {
   vi.resetModules();
   const diag = await import("@/lib/auth-diagnostics");
   const atp = await import("@/lib/atp-agent");
-  const { useAuthStore } = await import("@/lib/stores/auth-store");
+  const { useAuthStore, watchAuthReconnect } = await import("@/lib/stores/auth-store");
+  watchAuthReconnect();
   return { ...diag, atp, store: useAuthStore, win, doc, nav, media };
 }
 
@@ -87,6 +89,8 @@ function mockClient(init: () => Promise<unknown>, callback = false) {
     captured.hooks = options;
     return {
       init,
+      initCallback: init,
+      restore: async () => (await init() as { session: unknown })?.session,
       readCallbackParams: () =>
         callback ? new URLSearchParams({ code: CODE, state: STATE }) : null,
       findRedirectUrl: () => (callback ? "https://trailcast.example.com/" : undefined),
@@ -268,8 +272,8 @@ describe("コールバック (callback)", () => {
   it("成功で初回認可の日時を置き、処理中の SDK の通知は記録しない", async () => {
     seedDates(15, 1);
     const client = mockClient(async () => {
-      client.hooks.onDelete(DID, new TokenInvalidError(DID as never));
-      client.hooks.onUpdate(DID, { tokenSet: { access_token: JWT } });
+      client.hooks.onSessionDeleted(DID, new TokenInvalidError(DID as never));
+      client.hooks.onSessionUpdated(DID, { tokenSet: { access_token: JWT } });
       return { session: fakeSession(), state: STATE };
     }, true);
     const tab = await openTab();
@@ -362,6 +366,8 @@ describe("トークン更新と削除通知 (固定版 SDK の SessionGetter)", 
     const tab = await openTab();
     await tab.store.getState().restore();
     expect(sessions.size).toBe(0);
+    expect(storage.has("trailcast:last-did")).toBe(false);
+    expect(tab.store.getState()).toMatchObject({ needsLogin: true, needsRetry: false });
     const expected = {
       outcome: "oauth_error",
       oauthError: "invalid_grant",
@@ -375,25 +381,27 @@ describe("トークン更新と削除通知 (固定版 SDK の SessionGetter)", 
     ]);
   });
 
-  it("更新中の fetch の TypeError で SDK が保存済みセッションを消すことを検出できる", async () => {
+  it("初回移行中の fetch 失敗でも保存済みセッションを維持し、online で復元する", async () => {
     const sessions = new Map<string, unknown>([[DID, expiredSession()]]);
-    const client = mockClient(async () => ({ session: fakeSession() }));
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const refresh = vi.fn(async (tokens: object) => {
+      if (refresh.mock.calls.length === 1) await client.hooks.fetch!("https://issuer.example.com/");
+      return { ...tokens, expires_at: new Date(+NOW + 3_600_000).toISOString() };
+    });
+    const client = mockClient(async () => {
+      const getter = sessionGetter(sessions, refresh, client.hooks, noLock);
+      await getter.getSession(DID as never).catch((e) => failRestore(e)());
+      return { session: fakeSession() };
+    });
     const tab = await openTab();
     await tab.store.getState().restore();
-    const getter = sessionGetter(
-      sessions,
-      async () => {
-        throw new TypeError("Failed to fetch");
-      },
-      client.hooks,
-      noLock,
-    );
-    await expect(getter.getSession(DID as never)).rejects.toThrow(TypeError);
-    expect(sessions.size).toBe(0);
-    expect(tab.getAuthDiagnostics().at(-1)).toMatchObject({
-      stage: "delete",
-      outcome: "network_error",
-    });
+    expect(sessions.size).toBe(1);
+    expect(storage.has(SUB_KEY)).toBe(false);
+    expect(tab.atp.getOptionalAgent()).toBeNull();
+    expect(tab.store.getState().needsRetry).toBe(true);
+    tab.win.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(tab.store.getState().isAuthenticated).toBe(true));
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it("認可サーバーの 5xx ではセッションを消さず、削除も記録しない", async () => {
@@ -464,23 +472,27 @@ describe("トークン更新と削除通知 (固定版 SDK の SessionGetter)", 
       sessions,
       refresh,
       {
-        onUpdate: (sub, session) => {
-          receive(() => clientB.hooks.onUpdate(sub, structuredClone(session)));
-          clientA.hooks.onUpdate(sub, session);
+        onSessionUpdated: (sub, session) => {
+          receive(() => clientB.hooks.onSessionUpdated(sub, structuredClone(session)));
+          clientA.hooks.onSessionUpdated(sub, session);
         },
-        onDelete: (sub, cause) => {
+        onSessionDeleted: (sub, cause) => {
           storage.delete(SUB_KEY);
-          receive(() => clientB.hooks.onDelete(sub, structuredClone(cause)));
-          clientA.hooks.onDelete(sub, cause);
+          receive(() => clientB.hooks.onSessionDeleted(sub, structuredClone(cause)));
+          clientA.hooks.onSessionDeleted(sub, cause);
         },
       },
       noLock,
     );
     await getter.getSession(DID as never, true);
     await getter.getSession(DID as never, true);
-    refresh.mockRejectedValue(new TypeError("Failed to fetch"));
+    refresh.mockRejectedValue(oauthError(400, "invalid_grant"));
     await expect(getter.getSession(DID as never, true)).rejects.toThrow();
 
+    for (const tab of [tabA, tabB]) {
+      expect(tab.store.getState().needsLogin).toBe(true);
+      expect(tab.atp.getOptionalAgent()).toBeNull();
+    }
     // 3 回とも両タブに通知が届くが、更新 2 回・削除 1 回として残る
     expect(
       tabB
@@ -489,7 +501,7 @@ describe("トークン更新と削除通知 (固定版 SDK の SessionGetter)", 
         .map((e) => [e.stage, e.outcome, e.count]),
     ).toEqual([
       ["refresh", "success", 2],
-      ["delete", "network_error", 1],
+      ["delete", "oauth_error", 1],
     ]);
   });
 
@@ -498,9 +510,9 @@ describe("トークン更新と削除通知 (固定版 SDK の SessionGetter)", 
     const tab = await openTab();
     await tab.store.getState().restore();
     expect(storage.has(SUB_KEY)).toBe(true);
-    // SDK の onDelete と同じ順序: 入口キーを消してから通知する
+    // SDK の onSessionDeleted と同じ順序: 入口キーを消してから通知する
     storage.delete(SUB_KEY);
-    client.hooks.onDelete(DID, new TokenInvalidError(DID as never));
+    client.hooks.onSessionDeleted(DID, new TokenInvalidError(DID as never));
     expect(tab.getAuthDiagnostics().at(-1)).toMatchObject({
       stage: "delete",
       outcome: "token_invalid",
@@ -514,7 +526,7 @@ describe("トークン更新と削除通知 (固定版 SDK の SessionGetter)", 
     const tab = await openTab();
     await tab.store.getState().restore();
     const deleted = () => {
-      client.hooks.onDelete(DID, new TypeError("Failed to fetch"));
+      client.hooks.onSessionDeleted(DID, new TypeError("Failed to fetch"));
       return tab.getAuthDiagnostics().at(-1)!.resume;
     };
 
@@ -672,10 +684,10 @@ describe("分類と保存", () => {
     }, true);
     const tab = await openTab();
     await tab.store.getState().restore();
-    client.hooks.onUpdate(DID, session);
-    client.hooks.onDelete(DID, error);
-    client.hooks.onDelete(DID, session);
-    client.hooks.onDelete(DID, oauthError(400, EXCHANGED_REFRESH));
+    client.hooks.onSessionUpdated(DID, session);
+    client.hooks.onSessionDeleted(DID, error);
+    client.hooks.onSessionDeleted(DID, session);
+    client.hooks.onSessionDeleted(DID, oauthError(400, EXCHANGED_REFRESH));
 
     const entries = tab.getAuthDiagnostics();
     expect(entries.map((e) => e.stage)).toEqual([
@@ -718,5 +730,200 @@ describe("分類と保存", () => {
     expect(tab.getAuthDiagnostics()).toEqual([]);
     tab.recordAuthEvent("restore", "success");
     expect(tab.getAuthDiagnostics()).toMatchObject([{ sinceAuthorized: "13-15d" }]);
+  });
+});
+
+describe("復元の再試行とアカウントの切り替え", () => {
+  const last = "trailcast:last-did";
+
+  it("metadata の取得失敗後に手動で再試行し、次の起動は DID で復元する", async () => {
+    const init = vi.fn(async () => ({ session: fakeSession() }));
+    mockClient(init);
+    sdk.load.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const tab = await openTab();
+    await tab.store.getState().restore();
+    expect(tab.store.getState().needsRetry).toBe(true);
+    expect(tab.atp.getOptionalAgent()).toBeNull();
+    await tab.store.getState().restore();
+    expect(init).toHaveBeenCalledTimes(1);
+    expect(storage.get(last)).toBe(DID);
+    storage.delete(SUB_KEY);
+    const restore = vi.fn(async () => fakeSession());
+    sdk.load.mockResolvedValue({ init, restore, readCallbackParams: () => null });
+    const next = await openTab();
+    await next.store.getState().restore();
+    expect(restore).toHaveBeenCalledWith(DID);
+    expect(init).toHaveBeenCalledTimes(1);
+    expect(next.store.getState().isAuthenticated).toBe(true);
+  });
+
+  it("callback は一度だけ処理し、旧 DID の削除通知は無視し、logout 後に再初期化する", async () => {
+    const old = "did:plc:old";
+    storage.set(last, old);
+    storage.set(SUB_KEY, old);
+    const callback = vi.fn(async () => ({ session: fakeSession(), state: STATE }));
+    const init = vi.fn(async () => undefined);
+    sdk.load.mockResolvedValue({
+      initCallback: callback,
+      initRestore: init,
+      readCallbackParams: () => new URLSearchParams({ code: CODE, state: STATE }),
+      findRedirectUrl: () => "https://trailcast.example.com/",
+    });
+    const tab = await openTab();
+    const { restore, logout } = tab.store.getState();
+    await Promise.all([restore(), restore()]);
+    await restore();
+    receive(() => sdk.load.mock.calls[0][0].onSessionDeleted(old));
+    expect(storage.get(last)).toBe(DID);
+    expect(tab.store.getState().isAuthenticated).toBe(true);
+    await logout();
+    expect(storage.has(last)).toBe(false);
+    await restore();
+    expect(callback).toHaveBeenCalledTimes(1);
+    expect(init).toHaveBeenCalledTimes(1);
+    expect(tab.store.getState().isAuthenticated).toBe(false);
+  });
+
+  it("復元中の他タブ削除後に古い結果が届いても復活しない", async () => {
+    storage.set(last, DID);
+    const client = mockClient(async () => {
+      receive(() => client.hooks.onSessionDeleted(DID, null));
+      storage.set(SUB_KEY, DID);
+      return { session: fakeSession() };
+    });
+    const tab = await openTab();
+    await tab.store.getState().restore();
+    expect(storage.has(last)).toBe(false);
+    expect(storage.has(SUB_KEY)).toBe(false);
+    expect(tab.store.getState().needsLogin).toBe(true);
+    expect(tab.atp.getOptionalAgent()).toBeNull();
+  });
+
+  it("削除通知がなくても TokenRefreshError なら再認可を求める", async () => {
+    storage.set(last, DID);
+    mockClient(failRestore(new TokenRefreshError(DID as never, RAW_MESSAGE)));
+    const tab = await openTab();
+    await tab.store.getState().restore();
+    expect(storage.has(last)).toBe(false);
+    expect(tab.store.getState()).toMatchObject({ needsLogin: true, needsRetry: false });
+  });
+});
+
+it("0.3.41 の IndexedDB v1 から鍵とセッションを読み、通信断のあと再認可なしで復元する", async () => {
+  const { IDBFactory } = await import("fake-indexeddb");
+  const real = await vi.importActual<typeof import("@atproto/oauth-client-browser")>(
+    "@atproto/oauth-client-browser",
+  );
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  const did = "did:plc:abcdefghijklmnopqrstuvwx";
+  const keyPair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"],
+  );
+  await new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open("@atproto-oauth-client", 1);
+    request.onupgradeneeded = () => {
+      for (const name of [
+        "state", "session", "didCache", "dpopNonceCache", "handleCache",
+        "authorizationServerMetadataCache", "protectedResourceMetadataCache",
+      ]) {
+        const store = request.result.createObjectStore(name, { autoIncrement: true });
+        store.createIndex("expiresAt", "expiresAt");
+        if (name === "session") {
+          store.put({ value: {
+            authMethod: "none",
+            dpopKey: { keyPair, keyId: "test-key" },
+            tokenSet: { ...expiredSession().tokenSet, sub: did },
+          } }, did);
+        }
+      }
+    };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      request.result.close();
+      resolve();
+    };
+  });
+  storage.set(SUB_KEY, did);
+  const tab = await openTab();
+  tab.win.location = new URL("http://127.0.0.1:3000/");
+  vi.stubGlobal("location", tab.win.location);
+  const factory = vi.spyOn(real.OAuthServerFactory.prototype, "fromIssuer");
+  let client!: InstanceType<typeof real.BrowserOAuthClient>;
+  sdk.load.mockImplementation(async (opts) => {
+    client = await real.BrowserOAuthClient.load(opts);
+    return client;
+  });
+  fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  factory.mockImplementation(async (_iss, authMethod, dpopKey) => ({
+    authMethod, dpopKey, serverMetadata: {},
+    refresh: async (tokens: object) => {
+      if (!fetchMock.mock.calls.length) {
+        const { fetch } = client;
+        await fetch("https://issuer.example.com/");
+      }
+      return { ...tokens, expires_at: new Date(+NOW + 3600000).toISOString() };
+    },
+  } as never));
+  try {
+    await expect(tab.atp.initAuth()).rejects.toThrow("OAuth network failure");
+    expect(storage.has(SUB_KEY)).toBe(false);
+    await expect(tab.atp.initAuth()).resolves.toEqual({ did, isCallback: false });
+    expect(storage.get(SUB_KEY)).toBe(did);
+    expect(factory.mock.calls.at(-1)?.[2].kid).toBe("test-key");
+  } finally {
+    await client?.dispose();
+  }
+});
+
+describe("復元を続けられない場合の閲覧と再ログイン", () => {
+  it("未ログインで metadata が 500 なら再試行を強制しない", async () => {
+    storage.delete(SUB_KEY);
+    sdk.load.mockRejectedValue(new TypeError("Failed to fetch client metadata: 500"));
+    const tab = await openTab();
+    await tab.store.getState().restore();
+    expect(tab.store.getState()).toMatchObject({
+      needsRetry: false, needsLogin: false, isAuthenticated: false, isLoading: false,
+    });
+  });
+
+  it("再試行をやめると両方のキーを消し、online でも復元しない", async () => {
+    storage.set("trailcast:last-did", DID);
+    sdk.load.mockRejectedValue(new Error("invalid_client"));
+    const tab = await openTab();
+    await tab.store.getState().restore();
+    expect(tab.store.getState().needsRetry).toBe(true);
+    await tab.store.getState().logout();
+    tab.win.dispatchEvent(new Event("online"));
+    expect(sdk.load).toHaveBeenCalledTimes(1);
+    expect(storage.has("trailcast:last-did")).toBe(false);
+    expect(storage.has(SUB_KEY)).toBe(false);
+    expect(tab.store.getState().needsRetry).toBe(false);
+  });
+
+  it.each([400, 503])("HTTP %i の応答本文が途切れてもセッションを残す", async (status) => {
+    const cause = new TypeError("Failed to fetch");
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"error":'));
+      },
+      pull(controller) {
+        controller.error(cause);
+      },
+    });
+    fetchMock.mockResolvedValue(new Response(body, {
+      status, headers: { "DPoP-Nonce": "test", "Content-Type": "application/json" },
+    }));
+    const sessions = new Map<string, unknown>([[DID, expiredSession()]]);
+    const client = mockClient(async () => ({ session: fakeSession() }));
+    const tab = await openTab();
+    await tab.store.getState().restore();
+    const getter = sessionGetter(sessions, async () => {
+      const response = await client.hooks.fetch!("https://issuer.example.com/");
+      return response.json();
+    }, client.hooks, noLock);
+    await expect(getter.getSession(DID as never)).rejects.toMatchObject({ cause });
+    expect(sessions.has(DID)).toBe(true);
+    expect(tab.store.getState().isAuthenticated).toBe(true);
+    expect(storage.get("trailcast:last-did")).toBe(DID);
   });
 });

@@ -49,12 +49,19 @@ flowchart TB
 
 ### 認証
 
-Tauri アプリ内から AT Protocol の OAuth (DPOP) フローを実行し、ユーザーの PDS に対する認可トークンを取得する。
-トークンは Tauri の Rust 側でセキュアに保持し、WebView からの XRPC リクエストに付与する。
+Web 版は AT Protocol OAuth（Public client、DPoP）を使う。SDK（`@atproto/oauth-client-browser` 0.5.22 / `@atproto/oauth-client` 0.10.2）が IndexedDB の `@atproto-oauth-client`（v1）の `session` にトークンと鍵を保持する。`@atproto/oauth-client-browser` 0.3.41 と同じ形式で、データの書き換えは不要。更新時のタブ間排他は SDK の Web Locks に委ねる。
+
+起動時は OAuth コールバック（fragment または query）を優先して一度だけ処理する。通常は localStorage に保存した直近の DID（`trailcast:last-did`） を使い `restore(did)` で復元する。未移行なら SDK の入口キー（`@@atproto/oauth-client-browser(sub)`）にある DID を退避してから `init()` を呼ぶ。これにより一時エラーで SDK の入口キーが消えても再試行できる。認証に成功してから Agent を作成し、直近の DID を保存する。
+
+ログイン状態を確認できない間は書き込みを許可しない。「もう一度試す」または `online` イベントで初期化をやり直し、処理中だけ Promise を共有する。「ログインし直す」を選ぶと復元用の DID を消してログイン画面に進む。公開スレッドとプロフィールでは本文を表示したまま、画面上部に案内を出す。保存済み DID がなく、認可コールバックでもない場合は、`client-metadata.json` の取得に失敗しても未ログインで閲覧できる。
+
+SDK はそのままの `TypeError` を保存データの破損と判断するため、`fetch` と応答本文の読み取りで発生した `TypeError` は `cause` を保持した別の `Error` でラップする。投稿の自動再送はしない。処理済みの認可コードは再送せず、交換に失敗したら再ログインを案内する。
+
+ログアウト・アカウント切り替え時は旧 DID を破棄する。回復不能なセッション失効（`invalid_grant` など）や対象 DID の削除通知では、他タブを含めて Agent と認証状態を解除し、再ログインを案内する。遅れて完了した復元やプロフィール取得で古い状態を戻さない。
 
 再ログインの原因を切り分けるため、認証の段階と結果の分類だけを端末内（localStorage、最大 100 件）に残す（`src/lib/auth-diagnostics.ts`）。DID・URL・トークン・例外の文言は保存せず、外部にも送らない。設定画面でコピーと消去ができる。
 
-ログは同じ端末のタブで共有する。SDK の更新・削除の通知（`onUpdate` / `onDelete`）は、起きたタブに加えて別タブにも届くが、記録するのは起きたタブだけとする。したがって `refresh` の `count` は、別タブからの通知を含まない実際の更新回数になる（ログイン時の最初の保存は `callback` に含める）。ただし、複数のタブが別々の出来事を同時に書いたときは、片方が失われることがある。SDK は入口キーを消してから削除を通知するので、`delete` の `entryKeyBefore` は未観測（`null`）とする。
+ログは同じ端末のタブで共有する。SDK の更新・削除の通知（`onSessionUpdated` / `onSessionDeleted`）は、起きたタブに加えて別タブにも届くが、記録するのは起きたタブだけとする。したがって `refresh` の `count` は、別タブからの通知を含まない実際の更新回数になる（ログイン時の最初の保存は `callback` に含める）。ただし、複数のタブが別々の出来事を同時に書いたときは、片方が失われることがある。SDK は入口キーを消してから削除を通知するので、`delete` の `entryKeyBefore` は未観測（`null`）とする。
 
 ## カスタム Lexicon 設計 (`net.shino3.trailcast`)
 

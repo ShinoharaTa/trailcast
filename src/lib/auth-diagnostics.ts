@@ -18,7 +18,7 @@ import {
 
 const STORAGE_KEY = "trailcast:auth-diagnostics";
 /** SDK (oauth-client-browser) がログイン中の DID を置くキー。有無だけを見る */
-const SDK_ENTRY_KEY = "@@atproto/oauth-client-browser(sub)";
+export const SDK_ENTRY_KEY = "@@atproto/oauth-client-browser(sub)";
 const MAX_ENTRIES = 100;
 /** 復帰イベントからこの時間内の記録を「復帰直後」とみなす */
 const RESUME_WINDOW_MS = 60_000;
