@@ -26,7 +26,7 @@ export const NAZO_THREAD_RKEYS = {
 
 function options(prefix: string, labels: string[]): FieldOption[] {
   return labels.map((label, i) => ({
-    id: `${prefix}${String(i + 1).padStart(2, "0")}`,
+    id: `${prefix}${"abcdefghijklmnopqrstuvwxyz234567"[i]}`,
     label,
   }));
 }
@@ -83,11 +83,11 @@ const FORMATS = options("fmt", [
 const RESULTS = options("res", ["成功", "失敗"]);
 
 const F = {
-  organizer: "f_org",
-  venue: "f_venue",
-  format: "f_format",
-  result: "f_result",
-  people: "f_people",
+  organizer: "forg",
+  venue: "fvenue",
+  format: "fformat",
+  result: "fresult",
+  people: "fpeople",
 } as const;
 
 const nazoFieldDefs: FieldDef[] = [
