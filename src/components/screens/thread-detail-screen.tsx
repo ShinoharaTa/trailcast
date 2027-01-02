@@ -1186,6 +1186,7 @@ export function ThreadDetailScreen({
         account={!restoreFailed}
         actions={
           <ThreadHeaderActions
+            modalOpen={modal !== null || loginOpen}
             progress={progress}
             viewer={
               restoreFailed ? "recovering" : !isAuthenticated ? "guest"
