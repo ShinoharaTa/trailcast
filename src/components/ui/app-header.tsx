@@ -71,6 +71,7 @@ export function AppHeader({
           href={backPath}
           onClick={onBack}
           aria-label="戻る"
+          title="戻る"
           style={style}
           className={`${linkClass} ${labelledClass}`}
         >

@@ -68,10 +68,10 @@ SDK はそのままの `TypeError` を保存データの破損と判断するた
 画面遷移は Next.js のルータを使わず、`src/lib/use-navigation.ts` が history API を直接扱う。アプリ内の「戻る」が戻ってよい画面は `src/lib/nav-history.ts` が追跡する。
 
 - 画面の並びはメモリに持ち、`history.state` には画面の id（`trailcastScreenId`）だけを入れる。Next.js の管理キーとモーダルの印（`modal` / `modalIds`）は残す。モーダルのエントリは開いた画面の id を引き継ぐので、画面の数に入らない
-- 戻るのは、同じ文書で積んだと確認できる画面だけ。直リンク・新しいタブ・再読み込みのあとはホームへ replace する。ブラウザの戻る/進むには手を加えない
+- 戻るのは、同じタブの今回の読み込みで積んだと確認できる画面だけ。直リンク・新しいタブ・再読み込みのあとはホームへ replace する。ブラウザの戻る/進むには手を加えない
 - `replace` は元の戻り先を引き継ぐ。ログイン・ログアウト・削除のあとは `reset: true` で遷移先を起点にする
 
-ホーム以外の画面の先頭には `src/components/ui/app-header.tsx` を置く。戻り先がホームのときは「戻る」とホームへのリンクを「ホームへ」1 つにまとめる。スレッド詳細は `overlayProgress` を渡し、高さ 56px の固定行として本文に重ねる。ホームと LP には置かない。
+ホーム以外の画面の先頭には `src/components/ui/app-header.tsx` を置く。戻り先がホームのときは「戻る」とホームへのリンクを「ホームへ」1 つにまとめる。スレッド詳細は `overlayProgress` を渡し、高さ 56px の固定行として本文に重ねる。ホーム・LP・認証コールバック（/auth/callback）には置かない。
 
 ## カスタム Lexicon 設計 (`net.shino3.trailcast`)
 

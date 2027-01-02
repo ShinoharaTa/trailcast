@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { CloseIcon } from "@/components/ui/icons";
 import { iconButtonClass } from "@/components/ui/ui-classes";
+import { openSheetFocus } from "@/lib/sheet-focus";
 import { useModalHistory } from "@/lib/use-modal-history";
 import { useVisualViewport } from "@/lib/use-visual-viewport";
 
@@ -23,13 +24,9 @@ export interface BottomSheetProps {
    * 親のモーダルが履歴を持っていて、その中で開くシートに渡す
    */
   historyKind?: string;
+  /** 閉じたときにフォーカスを戻す部品。省略時は開く直前にフォーカスのあった要素 */
+  triggerRef?: RefObject<HTMLElement | null>;
 }
-
-// 開いているシート (開いた順)。ESC は一番上のシートだけが受ける。
-// body の overflow は最初のシートが開く前の値を持ち、最後のシートが閉じたら戻す
-// (入れ子のシートは閉じる順が前後しうるため)
-const openSheets: object[] = [];
-let overflowBeforeSheets = "";
 
 // 最後の領域 (footer か本文) に付ける下余白。Modal の safeBottom と同じ式
 const safeBottom = "pb-[max(--spacing(6),env(safe-area-inset-bottom))] sm:pb-8";
@@ -38,6 +35,7 @@ const safeBottom = "pb-[max(--spacing(6),env(safe-area-inset-bottom))] sm:pb-8";
  * 画面の下端から出るシート。Modal (z-50) の上、Lightbox (z-60) の下に重なる。
  * 閉じ方は背景・×・ESC・端末の「戻る」(historyKind を渡したとき)。
  * ESC は capture で受けて止めるので、下の Modal は閉じない。
+ * 開いている間は背面を inert にし、Tab はシートの中を巡る (sheet-focus)。
  * Modal の背景 (backdrop-blur) の中では fixed がずれるので、body に portal で出す
  */
 export function BottomSheet({
@@ -49,6 +47,7 @@ export function BottomSheet({
   footer,
   tall = false,
   historyKind,
+  triggerRef,
 }: BottomSheetProps) {
   const viewport = useVisualViewport(open);
   const dismiss = useModalHistory(open ? (historyKind ?? null) : null, onClose);
@@ -62,37 +61,26 @@ export function BottomSheet({
     requestCloseRef.current = requestClose;
   });
 
+  const sheetRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!open) return;
-    const token = {};
-    if (openSheets.length === 0) {
-      overflowBeforeSheets = document.body.style.overflow;
-    }
-    openSheets.push(token);
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      // シートの上に開いたシートがあれば、そちらに任せる
-      if (openSheets[openSheets.length - 1] !== token) return;
-      // 下の Modal の ESC (window の bubble) に届かせない
-      e.preventDefault();
-      e.stopPropagation();
-      requestCloseRef.current();
-    };
-    window.addEventListener("keydown", onKey, true);
+    if (!open || !sheetRef.current) return;
+    const focus = openSheetFocus(sheetRef.current, {
+      trigger: triggerRef?.current,
+      onEscape: () => requestCloseRef.current(),
+    });
+    window.addEventListener("keydown", focus.handleKey, true);
     return () => {
-      openSheets.splice(openSheets.indexOf(token), 1);
-      if (openSheets.length === 0) {
-        document.body.style.overflow = overflowBeforeSheets;
-      }
-      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("keydown", focus.handleKey, true);
+      focus.release();
     };
-  }, [open]);
+  }, [open, triggerRef]);
 
   if (!open) return null;
 
   return createPortal(
     <div
+      ref={sheetRef}
+      tabIndex={-1}
       role="dialog"
       aria-modal="true"
       aria-label={title}
@@ -108,7 +96,7 @@ export function BottomSheet({
             } as React.CSSProperties)
           : undefined
       }
-      className={`fixed inset-x-0 z-[55] flex items-end justify-center bg-black/60 ${
+      className={`fixed inset-x-0 z-[55] flex items-end justify-center bg-black/60 outline-none ${
         viewport ? "" : "top-0 h-[100dvh]"
       }`}
     >

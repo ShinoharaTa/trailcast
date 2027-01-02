@@ -92,10 +92,8 @@ export function AccountMenu({
       </button>
       <BottomSheet
         open={open}
-        onClose={() => {
-          setOpen(false);
-          buttonRef.current?.focus();
-        }}
+        onClose={() => setOpen(false)}
+        triggerRef={buttonRef}
         title="自分"
         historyKind="account"
       >
