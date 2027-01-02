@@ -540,6 +540,8 @@ props: { plans: MigrationPlan[]; onClose: (result: MigrationProgress | null) => 
 
 ## 4. #31 共通ヘッダの導入: 履歴ベースの戻る
 
+> この節は採用しなかった旧案。現在の仕様は [architecture.md](./architecture.md) の「画面遷移と共通ヘッダ」を参照。
+
 ### 4.1 何のために
 「プロフィール → スレッド → 戻る」でホームに飛ばされる導線を直し、戻る・アカウント導線を
 全画面で同じ位置に置く。
@@ -729,7 +731,7 @@ export interface AppHeaderProps {
 | #74 U-1 | **推薦を変更**: duration は範囲絞り込みの対象外（**number のみ**）。§2 の duration に関する記述（D-4、parseRangeBound の duration、単位「分」、エラー文言など）は無効。duration 項目には範囲の行を出さない |
 | #62 U-1 | **A**。一致タグの無い旧投稿には何も書かない |
 | #62 U-2 | **A**。記録帳の「整理」行 |
-| #31 | **保留**。着手するときは推薦案（U-1 A / U-2 A / U-3 A）でまずモックを作り、ユーザー確認後に実装 |
+| #31 | **方針を変更**。§4 の案は使わず、[architecture.md](./architecture.md) の「画面遷移と共通ヘッダ」の仕様で実装 |
 
 ## 6. 追加の決定: duration 項目の扱い（2026-10-28、#85）
 

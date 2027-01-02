@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { LandingScreen } from "@/components/screens/landing-screen";
 import { LoginScreen } from "@/components/screens/login-screen";
 import { AuthCallbackScreen } from "@/components/screens/auth-callback-screen";
 import { HomeScreen } from "@/components/screens/home-screen";
@@ -19,7 +20,7 @@ const AUTH_REQUIRED_SCREENS: ReadonlySet<ScreenId> = new Set<ScreenId>([
 ]);
 
 export default function Page() {
-  const { currentScreen, params, navigate } = useNavigation();
+  const { currentScreen, params, navigate, back, backPath } = useNavigation();
   const { isAuthenticated, isLoading, needsRetry, needsLogin, restore, logout } = useAuthStore();
 
   useEffect(() => {
@@ -27,12 +28,12 @@ export default function Page() {
     return watchAuthReconnect();
   }, [restore]);
 
-  const nav = { navigate, params };
+  const nav = { navigate, back, backPath, params };
 
   const publicView = currentScreen === "thread-detail" || currentScreen === "user-profile";
   const loginAgain = () => {
     void logout();
-    navigate("login", {}, { replace: currentScreen === "auth-callback" });
+    navigate("login", {}, { replace: currentScreen === "auth-callback", reset: true });
   };
   const notice = (
     <>
@@ -88,6 +89,15 @@ export default function Page() {
     );
   }
 
+  // 再ログイン待ちのホームは、LP と同じ画面 (戻る先もホームなのでナビは出さない)
+  if (needsLogin && currentScreen === "home") {
+    return (
+      <main>
+        <LandingScreen />
+      </main>
+    );
+  }
+
   // /login を直接叩いたときは常にログインフォーム
   if (currentScreen === "login" || (needsLogin && !publicView)) {
     return (
@@ -109,7 +119,12 @@ export default function Page() {
   return (
     <main>
       {publicView && (needsRetry || needsLogin) && (
-        <aside className="border-b border-white/10 bg-white/5 px-4 pb-3 pt-16">
+        // 詳細は固定のヘッダが重なるので、その分を空ける
+        <aside
+          className={`border-b border-white/10 bg-white/5 px-4 pb-3 ${
+            currentScreen === "thread-detail" ? "pt-16" : "pt-3"
+          }`}
+        >
           <div className="mx-auto flex max-w-3xl flex-col items-center gap-2 sm:flex-row sm:justify-between sm:gap-5">
             {notice}
           </div>

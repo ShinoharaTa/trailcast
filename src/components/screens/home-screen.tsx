@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { NavigationProps } from "@/lib/use-navigation";
-import { getThreadDetailHref, getUserProfileHref } from "@/lib/app-routes";
+import { getThreadDetailHref } from "@/lib/app-routes";
+import { isModifiedClick } from "@/lib/modified-click";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import type { ThreadWithMeta, BookmarkWithMeta } from "@/lib/types";
 import { parseAtUri } from "@/lib/types";
 import { listThreads, getThread } from "@/lib/pds/threads";
 import { listBookmarks } from "@/lib/pds/bookmarks";
-import { PlusIcon, SettingsIcon, UserIcon } from "@/components/ui/icons";
+import { AccountLinks } from "@/components/ui/account-links";
+import { PlusIcon } from "@/components/ui/icons";
 import { BlobImage } from "@/components/ui/blob-image";
 import { ThreadTagChips } from "@/components/ui/thread-tag-chips";
 import { LandingScreen } from "@/components/screens/landing-screen";
@@ -18,17 +20,6 @@ import {
   isBackfillDismissedForever,
   isBackfillDismissedThisSession,
 } from "@/lib/og/backfill";
-
-function isModifiedClick(e: React.MouseEvent): boolean {
-  return (
-    e.defaultPrevented ||
-    e.button !== 0 ||
-    e.metaKey ||
-    e.ctrlKey ||
-    e.shiftKey ||
-    e.altKey
-  );
-}
 
 /**
  * ブックマーク一覧のカード。カバー画像をカード全体に広げ、
@@ -207,32 +198,11 @@ export function HomeScreen({ navigate }: NavigationProps) {
           {/* プロフィール / 設定は以前 @handle の小さなリンクと
               プロフィール画面の歯車にしか無く、辿り着けなかった (#26)。
               ラベル付きのボタンとしてダッシュボードに置く。 */}
-          {handle && (
-            <a
-              href={getUserProfileHref(handle)}
-              onClick={(e) => {
-                if (isModifiedClick(e)) return;
-                e.preventDefault();
-                navigate("user-profile", { userIdentifier: handle });
-              }}
-              className="flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-white/60 transition hover:bg-white/5 hover:text-white"
-            >
-              <UserIcon className="size-4" />
-              プロフィール
-            </a>
-          )}
-          <a
-            href="/settings"
-            onClick={(e) => {
-              if (isModifiedClick(e)) return;
-              e.preventDefault();
-              navigate("settings");
-            }}
+          <AccountLinks
+            navigate={navigate}
+            iconClassName="size-4"
             className="flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-white/60 transition hover:bg-white/5 hover:text-white"
-          >
-            <SettingsIcon className="size-4" />
-            設定
-          </a>
+          />
           {/* ログアウトは滅多に押さないので設定画面へ移した (#30) */}
           <button
             onClick={() => navigate("thread-create")}

@@ -6,6 +6,7 @@
 ## 構成
 - Next.js 16（`output: "export"` の静的出力 → `out/`）+ React 19 + zustand + Tailwind 4
 - ルーティングはクライアント側（`src/lib/app-routes.ts`）。URL は `/{did|handle}/{rkey}` など。dev では next.config の fallback rewrite で全パスを `/` に戻す
+- 戻る・共通ヘッダ: `src/lib/nav-history.ts`、`src/components/ui/app-header.tsx`（決まりは `docs/architecture.md`）
 - 画面: `src/components/screens/*`、記録モード: `src/components/record/*`、記録項目入力: `src/components/ui/{fields-entry,field-inputs,tag-input}.tsx`、絞り込み: `src/components/ui/filter-{summary-row,sheet,empty-state}.tsx`（純関数は `src/lib/record-conditions.ts`）
 - 記録項目の純関数: `src/lib/fields*.ts`（テストあり）
 - Cloudflare Pages Functions（OGP・Public スレッドの集約インデックス、D1）: `functions/`、`wrangler.toml`

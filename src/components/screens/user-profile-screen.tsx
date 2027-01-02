@@ -13,25 +13,15 @@ import {
   type ProfileView,
 } from "@/lib/pds/identity";
 import { BlobImage } from "@/components/ui/blob-image";
-import { HomeLink } from "@/components/ui/home-link";
-import { SettingsIcon, ShareIcon } from "@/components/ui/icons";
+import { AppHeader } from "@/components/ui/app-header";
+import { ShareIcon } from "@/components/ui/icons";
 import { Modal } from "@/components/ui/modal";
+import { isModifiedClick } from "@/lib/modified-click";
 import { useModalHistory } from "@/lib/use-modal-history";
 import { ProfileShareScreen } from "@/components/screens/profile-share-screen";
 import { ThreadTagChips } from "@/components/ui/thread-tag-chips";
 
-function isModifiedClick(e: React.MouseEvent): boolean {
-  return (
-    e.defaultPrevented ||
-    e.button !== 0 ||
-    e.metaKey ||
-    e.ctrlKey ||
-    e.shiftKey ||
-    e.altKey
-  );
-}
-
-export function UserProfileScreen({ navigate, params }: NavigationProps) {
+export function UserProfileScreen({ navigate, back, backPath, params }: NavigationProps) {
   const identifier = params.userIdentifier ?? "";
   const viewerDid = useAuthStore((s) => s.did);
 
@@ -104,7 +94,7 @@ export function UserProfileScreen({ navigate, params }: NavigationProps) {
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
       <div className="mb-6">
-        <HomeLink navigate={navigate} className="-ml-2" />
+        <AppHeader navigate={navigate} back={back} backPath={backPath} />
       </div>
 
       {/* プロフィールヘッダ */}
@@ -170,21 +160,6 @@ export function UserProfileScreen({ navigate, params }: NavigationProps) {
               <ShareIcon className="size-4" />
               共有
             </button>
-            {isOwner && (
-              <a
-                href="/settings"
-                onClick={(e) => {
-                  if (isModifiedClick(e)) return;
-                  e.preventDefault();
-                  navigate("settings");
-                }}
-                aria-label="設定"
-                title="設定"
-                className="rounded-lg p-2 text-white/50 transition hover:bg-white/5 hover:text-white"
-              >
-                <SettingsIcon className="size-5" />
-              </a>
-            )}
           </div>
         </div>
       </header>

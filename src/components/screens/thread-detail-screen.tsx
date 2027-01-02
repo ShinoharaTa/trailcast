@@ -82,7 +82,7 @@ import { ViewSwitch } from "@/components/record/view-switch";
 import { RecordPanel } from "@/components/record/record-panel";
 import { FieldMigratePanel } from "@/components/record/field-migrate-panel";
 import { planFieldMigrations } from "@/lib/fields-migrate";
-import { HomeLink } from "@/components/ui/home-link";
+import { AppHeader, overlayButtonStyle } from "@/components/ui/app-header";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/modal";
 import { iconButtonClass } from "@/components/ui/ui-classes";
@@ -96,6 +96,7 @@ import {
 } from "@/lib/pds/blob-url";
 import { getProfile, type ProfileView } from "@/lib/pds/identity";
 import { getUserProfileHref } from "@/lib/app-routes";
+import { isModifiedClick } from "@/lib/modified-click";
 import { ShareScreen } from "@/components/screens/share-screen";
 import { CheckpointPostScreen } from "@/components/screens/checkpoint-post-screen";
 import { CheckpointEditScreen } from "@/components/screens/checkpoint-edit-screen";
@@ -250,17 +251,6 @@ function PostImages({
         <Tile key={i} i={i} />
       ))}
     </div>
-  );
-}
-
-function isModifiedClick(e: React.MouseEvent): boolean {
-  return (
-    e.defaultPrevented ||
-    e.button !== 0 ||
-    e.metaKey ||
-    e.ctrlKey ||
-    e.shiftKey ||
-    e.altKey
   );
 }
 
@@ -549,7 +539,12 @@ function YearDivider({ year }: { year: number }) {
   );
 }
 
-export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
+export function ThreadDetailScreen({
+  navigate,
+  back,
+  backPath,
+  params,
+}: NavigationProps) {
   const { did: myDid, isAuthenticated } = useAuthStore();
   const [thread, setThread] = useState<ThreadWithMeta | null>(null);
   // 内部状態は常に「昇順 (古い順)」で保持し、表示時に thread.sortOrder で反転する。
@@ -1005,7 +1000,7 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
     try {
       await deleteThread(thread.rkey);
       // 削除済みの URL に戻れないように replace
-      navigate("home", {}, { replace: true });
+      navigate("home", {}, { replace: true, reset: true });
     } catch (e) {
       console.error("Failed to delete thread:", e);
       setDeleting(false);
@@ -1125,24 +1120,33 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
     return () => window.removeEventListener("keydown", onKey);
   }, [fabOpen]);
 
+  // 読み込みの前後でヘッダ (開いているシート) を作り直さないよう、どの状態でも同じ位置に置く
+  const headerNav = { navigate, back, backPath };
+
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="size-8 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
+      <div>
+        <AppHeader key="header" {...headerNav} overlayProgress={0} />
+        <div className="flex min-h-screen items-center justify-center">
+          <div className="size-8 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
+        </div>
       </div>
     );
   }
 
   if (!thread) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-        <p className="text-white/40">スレッドが見つかりません</p>
-        <button
-          onClick={() => navigate("home")}
-          className="text-sm text-indigo-400 hover:underline"
-        >
-          ホームに戻る
-        </button>
+      <div>
+        <AppHeader key="header" {...headerNav} overlayProgress={0} />
+        <div className="flex min-h-screen flex-col items-center justify-center gap-4">
+          <p className="text-white/40">スレッドが見つかりません</p>
+          <button
+            onClick={() => navigate("home")}
+            className="text-sm text-indigo-400 hover:underline"
+          >
+            ホームに戻る
+          </button>
+        </div>
       </div>
     );
   }
@@ -1173,6 +1177,58 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
 
   return (
     <div>
+      {/* 共有・編集などは常に同じ位置。背景とタイトルはスクロール量に応じてフェードイン */}
+      <AppHeader
+        key="header"
+        {...headerNav}
+        overlayProgress={progress}
+        title={thread.title}
+        actions={
+          <>
+            {isAuthenticated && !isOwner && (
+              <button
+                onClick={toggleBookmark}
+                disabled={bookmarkRkey === undefined || bookmarkBusy}
+                aria-label={bookmarkRkey ? "ブックマークを外す" : "ブックマークに追加"}
+                aria-pressed={Boolean(bookmarkRkey)}
+                className={`flex size-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/10 disabled:opacity-50 ${
+                  bookmarkRkey ? "text-amber-300" : "text-white"
+                }`}
+                style={overlayButtonStyle(progress)}
+              >
+                <StarIcon filled={Boolean(bookmarkRkey)} className="size-5" />
+              </button>
+            )}
+            <button
+              onClick={() => setModal("share")}
+              aria-label="共有"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/10"
+              style={overlayButtonStyle(progress)}
+            >
+              <ShareIcon className="size-5" />
+            </button>
+            {!isAuthenticated && (
+              <button
+                onClick={() => setLoginOpen(true)}
+                className="shrink-0 rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-indigo-500/20 transition hover:brightness-110"
+              >
+                ログイン
+              </button>
+            )}
+            {isOwner && (
+              <button
+                onClick={handleEditThread}
+                aria-label="編集"
+                className="flex size-10 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/10"
+                style={overlayButtonStyle(progress)}
+              >
+                <EditIcon className="size-5" />
+              </button>
+            )}
+          </>
+        }
+      />
+
       {/* Confirm dialog */}
       <ConfirmDialog
         open={confirmTarget?.type === "thread"}
@@ -1288,93 +1344,6 @@ export function ThreadDetailScreen({ navigate, params }: NavigationProps) {
             投稿はあなたの PDS に保存され、このスレッドに紐づけて表示されます。
           </p>
         )}
-      </div>
-
-      {/* ===== 上部に固定表示するヘッダー =====
-          - 戻る / 共有 / 編集 は常に同じ位置に表示
-          - タイトルはスクロール量に応じてフェードイン
-          - 背景グラデーションも同様にフェードインし、ヒーローに自然に馴染む */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-40">
-        {/* 背景層 (フェードのみ。位置移動なし) */}
-        <div
-          className="absolute inset-x-0 top-0 bg-gradient-to-b from-surface-950 from-0% via-surface-950/85 via-55% to-transparent backdrop-blur-md [mask-image:linear-gradient(to_bottom,black_65%,transparent_100%)]"
-          style={{ height: HEADER_HEIGHT, opacity: progress }}
-          aria-hidden
-        />
-
-        {/* コンテンツ行 */}
-        <div className="pointer-events-auto relative mx-auto flex h-14 max-w-3xl items-center gap-2 px-3">
-          <HomeLink
-            navigate={navigate}
-            style={{
-              backgroundColor: `rgba(0,0,0,${0.35 * (1 - progress)})`,
-              backdropFilter: progress < 0.95 ? "blur(6px)" : undefined,
-              WebkitBackdropFilter: progress < 0.95 ? "blur(6px)" : undefined,
-            }}
-          />
-
-          {/* 固定タイトル (スクロールで浮き出る) */}
-          <h2
-            className="min-w-0 flex-1 truncate px-1 text-[15px] font-semibold text-white"
-            style={{ opacity: Math.max(0, progress * 1.4 - 0.4) }}
-            aria-hidden={progress < 0.3}
-          >
-            {thread.title}
-          </h2>
-
-          {isAuthenticated && !isOwner && (
-            <button
-              onClick={toggleBookmark}
-              disabled={bookmarkRkey === undefined || bookmarkBusy}
-              aria-label={bookmarkRkey ? "ブックマークを外す" : "ブックマークに追加"}
-              aria-pressed={Boolean(bookmarkRkey)}
-              className={`flex size-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/10 disabled:opacity-50 ${
-                bookmarkRkey ? "text-amber-300" : "text-white"
-              }`}
-              style={{
-                backgroundColor: `rgba(0,0,0,${0.35 * (1 - progress)})`,
-                backdropFilter: progress < 0.95 ? "blur(6px)" : undefined,
-                WebkitBackdropFilter: progress < 0.95 ? "blur(6px)" : undefined,
-              }}
-            >
-              <StarIcon filled={Boolean(bookmarkRkey)} className="size-5" />
-            </button>
-          )}
-          <button
-            onClick={() => setModal("share")}
-            aria-label="共有"
-            className="flex size-10 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/10"
-            style={{
-              backgroundColor: `rgba(0,0,0,${0.35 * (1 - progress)})`,
-              backdropFilter: progress < 0.95 ? "blur(6px)" : undefined,
-              WebkitBackdropFilter: progress < 0.95 ? "blur(6px)" : undefined,
-            }}
-          >
-            <ShareIcon className="size-5" />
-          </button>
-          {!isAuthenticated && (
-            <button
-              onClick={() => setLoginOpen(true)}
-              className="shrink-0 rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-indigo-500/20 transition hover:brightness-110"
-            >
-              ログイン
-            </button>
-          )}
-          {isOwner && (
-            <button
-              onClick={handleEditThread}
-              aria-label="編集"
-              className="flex size-10 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/10"
-              style={{
-                backgroundColor: `rgba(0,0,0,${0.35 * (1 - progress)})`,
-                backdropFilter: progress < 0.95 ? "blur(6px)" : undefined,
-                WebkitBackdropFilter: progress < 0.95 ? "blur(6px)" : undefined,
-              }}
-            >
-              <EditIcon className="size-5" />
-            </button>
-          )}
-        </div>
       </div>
 
       {/* Timeline / 記録 */}

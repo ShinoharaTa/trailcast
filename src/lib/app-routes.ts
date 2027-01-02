@@ -140,6 +140,12 @@ export function parsePathname(pathname: string): Route {
   return { screen: "home", params: {} };
 }
 
+/** 同じ画面を指すパスの書き方の違い (`:` のエンコードや末尾の / など) をそろえる */
+export function canonicalPathname(pathname: string): string {
+  const { screen, params } = parsePathname(pathname);
+  return screenToPathname(screen, params);
+}
+
 /**
  * スレッド詳細用のルート相対リンク（`<a href>` に直接渡せる）
  */

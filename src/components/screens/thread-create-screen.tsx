@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { NavigationProps } from "@/lib/use-navigation";
-import { HomeLink } from "@/components/ui/home-link";
+import { AppHeader } from "@/components/ui/app-header";
 import { PhotoIcon } from "@/components/ui/icons";
 import { createThread } from "@/lib/pds/threads";
 import { uploadImage } from "@/lib/pds/posts";
@@ -16,7 +16,7 @@ import {
 } from "@/lib/tags";
 import { defaultViewForRecord } from "@/lib/record";
 
-export function ThreadCreateScreen({ navigate }: NavigationProps) {
+export function ThreadCreateScreen({ navigate, back, backPath }: NavigationProps) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [visibility, setVisibility] = useState<"private" | "public">("private");
@@ -76,7 +76,7 @@ export function ThreadCreateScreen({ navigate }: NavigationProps) {
   return (
     <div className="mx-auto max-w-2xl px-4 py-8">
       <div className="mb-6">
-        <HomeLink navigate={navigate} className="-ml-2" />
+        <AppHeader navigate={navigate} back={back} backPath={backPath} />
       </div>
       <div className="rounded-2xl bg-surface-800 p-6 shadow-lg sm:p-8">
         <h2 className="mb-6 text-xl font-bold text-white">
