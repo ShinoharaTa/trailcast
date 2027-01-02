@@ -42,7 +42,7 @@ export default function Page() {
           ? "ログイン状態を確認できませんでした。通信状況を確認して、もう一度お試しください。"
           : "もう一度ログインしてください。"}
       </p>
-      <div className="flex shrink-0 items-center gap-3 text-sm font-semibold">
+      <div className="flex shrink-0 flex-wrap justify-center items-center gap-3 text-sm font-semibold">
         {needsRetry && (
           <button
             type="button"

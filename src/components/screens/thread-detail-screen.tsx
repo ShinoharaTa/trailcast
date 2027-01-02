@@ -38,9 +38,7 @@ import {
   TrashIcon,
   RefreshIcon,
   LinkIcon,
-  ShareIcon,
   PlusIcon,
-  StarIcon,
 } from "@/components/ui/icons";
 import {
   countFreeTags,
@@ -82,7 +80,8 @@ import { ViewSwitch } from "@/components/record/view-switch";
 import { RecordPanel } from "@/components/record/record-panel";
 import { FieldMigratePanel } from "@/components/record/field-migrate-panel";
 import { planFieldMigrations } from "@/lib/fields-migrate";
-import { AppHeader, overlayButtonStyle } from "@/components/ui/app-header";
+import { ThreadHeaderActions } from "./thread-header-actions";
+import { AppHeader } from "@/components/ui/app-header";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Modal } from "@/components/ui/modal";
 import { iconButtonClass } from "@/components/ui/ui-classes";
@@ -545,7 +544,8 @@ export function ThreadDetailScreen({
   backPath,
   params,
 }: NavigationProps) {
-  const { did: myDid, isAuthenticated } = useAuthStore();
+  const { did: myDid, isAuthenticated, needsRetry, needsLogin } = useAuthStore();
+  const restoreFailed = needsRetry || needsLogin;
   const [thread, setThread] = useState<ThreadWithMeta | null>(null);
   // 内部状態は常に「昇順 (古い順)」で保持し、表示時に thread.sortOrder で反転する。
   // 省略時の既定は desc (新しい順)。asc を明示したときだけ古い順のまま出す。
@@ -1183,49 +1183,21 @@ export function ThreadDetailScreen({
         {...headerNav}
         overlayProgress={progress}
         title={thread.title}
+        account={!restoreFailed}
         actions={
-          <>
-            {isAuthenticated && !isOwner && (
-              <button
-                onClick={toggleBookmark}
-                disabled={bookmarkRkey === undefined || bookmarkBusy}
-                aria-label={bookmarkRkey ? "ブックマークを外す" : "ブックマークに追加"}
-                aria-pressed={Boolean(bookmarkRkey)}
-                className={`flex size-10 shrink-0 items-center justify-center rounded-full transition hover:bg-white/10 disabled:opacity-50 ${
-                  bookmarkRkey ? "text-amber-300" : "text-white"
-                }`}
-                style={overlayButtonStyle(progress)}
-              >
-                <StarIcon filled={Boolean(bookmarkRkey)} className="size-5" />
-              </button>
-            )}
-            <button
-              onClick={() => setModal("share")}
-              aria-label="共有"
-              className="flex size-10 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/10"
-              style={overlayButtonStyle(progress)}
-            >
-              <ShareIcon className="size-5" />
-            </button>
-            {!isAuthenticated && (
-              <button
-                onClick={() => setLoginOpen(true)}
-                className="shrink-0 rounded-full bg-gradient-to-r from-indigo-500 to-violet-500 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-indigo-500/20 transition hover:brightness-110"
-              >
-                ログイン
-              </button>
-            )}
-            {isOwner && (
-              <button
-                onClick={handleEditThread}
-                aria-label="編集"
-                className="flex size-10 shrink-0 items-center justify-center rounded-full text-white transition hover:bg-white/10"
-                style={overlayButtonStyle(progress)}
-              >
-                <EditIcon className="size-5" />
-              </button>
-            )}
-          </>
+          <ThreadHeaderActions
+            progress={progress}
+            viewer={
+              restoreFailed ? "recovering" : !isAuthenticated ? "guest"
+                : isOwner ? "owner" : "other"
+            }
+            bookmarkRkey={bookmarkRkey}
+            bookmarkBusy={bookmarkBusy}
+            onBookmark={toggleBookmark}
+            onShare={() => setModal("share")}
+            onLogin={() => setLoginOpen(true)}
+            onEdit={handleEditThread}
+          />
         }
       />
 
@@ -1253,11 +1225,11 @@ export function ThreadDetailScreen({
 
       {/* ===== Hero カバー画像 =====
           カバー画像は 3:1 でアップロードされるため、アスペクト比はそのまま維持しつつ
-          max-h で上限を設ける。Author (アバター+名前+handle) は画像下端のグラデーションに
+          max-h で上限を設ける。狭幅や文字拡大時は固定行と投稿者が重ならない高さを確保する。Author (アバター+名前+handle) は画像下端のグラデーションに
           重ねて配置し、タイトル/説明はその下の情報ブロックに置く。 */}
       <div
         ref={heroRef}
-        className="relative aspect-[3/1] max-h-[380px] w-full overflow-hidden"
+        className="relative aspect-[3/1] min-h-32 max-h-[380px] w-full overflow-hidden"
       >
         {coverUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -1321,7 +1293,7 @@ export function ThreadDetailScreen({
         )}
         <ThreadTagChips tags={thread.tags} max={20} className="mt-3" />
 
-        {!isAuthenticated && (
+        {!isAuthenticated && !restoreFailed && (
           <div className="mt-6">
             <button
               onClick={() => setLoginOpen(true)}

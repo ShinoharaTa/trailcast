@@ -11,7 +11,7 @@ import type { NavigationProps } from "@/lib/use-navigation";
 export function overlayButtonStyle(progress: number): React.CSSProperties {
   const blur = progress < 0.95 ? "blur(6px)" : undefined;
   return {
-    backgroundColor: `rgba(0,0,0,${0.35 * (1 - progress)})`,
+    backgroundColor: `rgba(0,0,0,${0.55 * (1 - progress)})`,
     backdropFilter: blur,
     WebkitBackdropFilter: blur,
   };
@@ -53,8 +53,8 @@ export function AppHeader({
   const linkClass =
     "inline-flex h-ctl-md min-w-ctl-md shrink-0 items-center justify-center gap-1 rounded-full text-ctl font-medium text-white transition hover:bg-white/10";
   // 固定行は狭い幅ではアイコンだけにし、タイトルの幅を残す
-  const labelledClass = overlay ? "sm:pl-2 sm:pr-3" : "pl-2 pr-3";
-  const labelClass = overlay ? "hidden sm:inline" : "";
+  const labelledClass = overlay ? "@min-[40rem]:pl-2 @min-[40rem]:pr-3" : "pl-2 pr-3";
+  const labelClass = overlay ? "hidden @min-[40rem]:inline" : "";
 
   const onBack = (e: React.MouseEvent) => {
     if (isModifiedClick(e)) return;
@@ -101,7 +101,7 @@ export function AppHeader({
 
       {title ? (
         <h2
-          className="min-w-0 flex-1 truncate px-1 text-[15px] font-semibold text-white"
+          className={`min-w-0 flex-1 truncate text-[15px] font-semibold text-white ${overlay ? "@max-[21rem]:invisible" : "px-1"}`}
           style={{ opacity: Math.max(0, progress * 1.4 - 0.4) }}
           aria-hidden={progress < 0.3}
         >
@@ -112,7 +112,7 @@ export function AppHeader({
       )}
 
       {actions}
-      {account && isAuthenticated && <AccountMenu navigate={navigate} style={style} />}
+      {account && isAuthenticated && <AccountMenu navigate={navigate} style={style} overlay={overlay} />}
     </>
   );
 
@@ -121,14 +121,14 @@ export function AppHeader({
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-40">
+    <div className="@container pointer-events-none fixed inset-x-0 top-0 z-40">
       {/* 背景層 (フェードのみ。位置移動なし) */}
       <div
         className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-surface-950 from-0% via-surface-950/85 via-55% to-transparent backdrop-blur-md [mask-image:linear-gradient(to_bottom,black_65%,transparent_100%)]"
         style={{ opacity: progress }}
         aria-hidden
       />
-      <div className="pointer-events-auto relative mx-auto flex h-14 max-w-3xl items-center gap-1 px-3">
+      <div className="pointer-events-auto relative mx-auto flex h-14 max-w-3xl items-center gap-1 px-3 @max-[19rem]:px-2">
         {row}
       </div>
     </div>
