@@ -21,7 +21,7 @@ export function AuthCallbackScreen({ navigate }: NavigationProps) {
   useEffect(() => {
     if (isLoading) return;
     // 履歴に /auth/callback を残したくないので replace で遷移
-    navigate("home", {}, { replace: true });
+    navigate("home", {}, { replace: true, reset: true });
   }, [isLoading, isAuthenticated, navigate]);
 
   return (

@@ -18,7 +18,7 @@ import {
   type AuthDiagnosticEntry,
 } from "@/lib/auth-diagnostics";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { HomeLink } from "@/components/ui/home-link";
+import { AppHeader } from "@/components/ui/app-header";
 import { resolveDidPds } from "@/lib/pds/blob-url";
 import { RefreshIcon } from "@/components/ui/icons";
 
@@ -123,7 +123,7 @@ function AuthDiagnosticsSection() {
   );
 }
 
-export function SettingsScreen({ navigate }: NavigationProps) {
+export function SettingsScreen({ navigate, back, backPath }: NavigationProps) {
   const did = useAuthStore((s) => s.did);
   const handle = useAuthStore((s) => s.handle);
   const logout = useAuthStore((s) => s.logout);
@@ -165,7 +165,7 @@ export function SettingsScreen({ navigate }: NavigationProps) {
     } finally {
       setLoggingOut(false);
       // ログアウト後の /settings は要ログイン画面になるので、ホームへ戻す
-      navigate("home");
+      navigate("home", {}, { reset: true });
     }
   }, [logout, navigate]);
 
@@ -222,7 +222,7 @@ export function SettingsScreen({ navigate }: NavigationProps) {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8">
       <div className="mb-6">
-        <HomeLink navigate={navigate} className="-ml-2" />
+        <AppHeader navigate={navigate} back={back} backPath={backPath} />
       </div>
 
       <header className="mb-8">

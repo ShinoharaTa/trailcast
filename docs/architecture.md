@@ -63,6 +63,16 @@ SDK はそのままの `TypeError` を保存データの破損と判断するた
 
 ログは同じ端末のタブで共有する。SDK の更新・削除の通知（`onSessionUpdated` / `onSessionDeleted`）は、起きたタブに加えて別タブにも届くが、記録するのは起きたタブだけとする。したがって `refresh` の `count` は、別タブからの通知を含まない実際の更新回数になる（ログイン時の最初の保存は `callback` に含める）。ただし、複数のタブが別々の出来事を同時に書いたときは、片方が失われることがある。SDK は入口キーを消してから削除を通知するので、`delete` の `entryKeyBefore` は未観測（`null`）とする。
 
+### 画面遷移と共通ヘッダ
+
+画面遷移は Next.js のルータを使わず、`src/lib/use-navigation.ts` が history API を直接扱う。アプリ内の「戻る」が戻ってよい画面は `src/lib/nav-history.ts` が追跡する。
+
+- 画面の並びはメモリに持ち、`history.state` には画面の id（`trailcastScreenId`）だけを入れる。Next.js の管理キーとモーダルの印（`modal` / `modalIds`）は残す。モーダルのエントリは開いた画面の id を引き継ぐので、画面の数に入らない
+- 戻るのは、同じ文書で積んだと確認できる画面だけ。直リンク・新しいタブ・再読み込みのあとはホームへ replace する。ブラウザの戻る/進むには手を加えない
+- `replace` は元の戻り先を引き継ぐ。ログイン・ログアウト・削除のあとは `reset: true` で遷移先を起点にする
+
+ホーム以外の画面の先頭には `src/components/ui/app-header.tsx` を置く。戻り先がホームのときは「戻る」とホームへのリンクを「ホームへ」1 つにまとめる。スレッド詳細は `overlayProgress` を渡し、高さ 56px の固定行として本文に重ねる。ホームと LP には置かない。
+
 ## カスタム Lexicon 設計 (`net.shino3.trailcast`)
 
 スレッドごとの記録項目（`thread.fields` / `post.fields`）の仕様は [custom-fields.md](./custom-fields.md) を参照。

@@ -130,6 +130,14 @@ export function ListIcon(props: IconProps) {
   );
 }
 
+export function ChevronLeftIcon(props: IconProps) {
+  return (
+    <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="m15 5-7 7 7 7" />
+    </svg>
+  );
+}
+
 export function ChevronRightIcon(props: IconProps) {
   return (
     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ strokeWidth: "var(--icon-stroke)" }} {...props}>
