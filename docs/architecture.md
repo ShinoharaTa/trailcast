@@ -73,11 +73,13 @@ SDK はそのままの `TypeError` を保存データの破損と判断するた
 
 ホーム以外の画面の先頭には `src/components/ui/app-header.tsx` を置く。戻り先がホームのときは「戻る」とホームへのリンクを「ホームへ」1 つにまとめる。スレッド詳細は `overlayProgress` を渡し、高さ 56px の固定行として本文に重ねる。ホーム・LP・認証コールバック（/auth/callback）には置かない。
 
+詳細の固定行には「共有」と、本人なら「編集」、他のユーザーのスレッドなら星付きの「保存」（40rem 以上では「ブックマーク」）を置く。21rem 未満で固定タイトルを隠し、19rem 未満で固有操作を「操作」シートにまとめる。本文の見出しは省略しない。未認証時は「共有」と「ログイン」を表示し、認証の復元に失敗したときは「共有」を残してログイン導線を案内帯に集約する。
+
 ## カスタム Lexicon 設計 (`net.shino3.trailcast`)
 
 スレッドごとの記録項目（`thread.fields` / `post.fields`）の仕様は [custom-fields.md](./custom-fields.md) を参照。
 記録項目を使った絞り込み・記録帳・ふりかえりの仕様は [record-mode.md](./record-mode.md) を参照。
-残 issue（#64 / #74 / #62 / #31）の実装仕様は [remaining-spec.md](./remaining-spec.md) を参照。
+残 issue（#64 / #74 / #62）の実装仕様は [remaining-spec.md](./remaining-spec.md) を参照。
 
 ### `net.shino3.trailcast.thread`
 

@@ -65,7 +65,9 @@ export function AccountLinks({
 export function AccountMenu({
   navigate,
   style,
+  overlay,
 }: {
+  overlay: boolean;
   navigate: NavigationProps["navigate"];
   style?: React.CSSProperties;
 }) {
@@ -76,7 +78,7 @@ export function AccountMenu({
 
   return (
     <>
-      <div className="hidden shrink-0 items-center gap-1 sm:flex">
+      <div className={`hidden shrink-0 items-center gap-1 ${overlay ? "@min-[40rem]:flex" : "sm:flex"}`}>
         <AccountLinks navigate={navigate} style={style} className={itemClass} />
       </div>
       <button
@@ -86,7 +88,7 @@ export function AccountMenu({
         aria-haspopup="dialog"
         aria-expanded={open}
         style={style}
-        className={`${itemClass} sm:hidden`}
+        className={`${itemClass} ${overlay ? "@min-[40rem]:hidden" : "sm:hidden"}`}
       >
         自分
       </button>
